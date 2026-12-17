@@ -16,9 +16,19 @@ try{AUTHOR=localStorage.getItem('nc-review-author')}catch(e){}
 if(!AUTHOR){AUTHOR=IS_ARIANA?'Ariana':'Steve';try{localStorage.setItem('nc-review-author',AUTHOR)}catch(e){}}
 var PAGE=(location.pathname.split('/').pop()||'index.html');
 if(PAGE==='' )PAGE='index.html';
+var QS=new URLSearchParams(location.search);
+if(QS.get('keep')){
+  postComment({selector:'system',offsetX:0,offsetY:0,text:'KEEP-EDIT '+QS.get('keep'),author:'Ariana'});
+  alert('Kept. Issue closed.');
+}
+if(QS.get('revert') && IS_ARIANA){
+  postComment({selector:'system',offsetX:0,offsetY:0,text:'REVERT-OFFICIAL '+QS.get('revert'),author:'Ariana'});
+  alert('Revert requested on official repo.');
+}
 
 // ---------- state ----------
 var comments=[];      // loaded from API
+var loopState={};     // .review/state.json (statuses + official pushes)
 var pins={};          // comment id -> pin element
 var commentMode=false;
 var showAll=true;
@@ -30,6 +40,15 @@ function http(url,opt){return fetch(url,opt).then(function(r){return r.json()})}
 function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function saveAuthor(a){AUTHOR=a;try{localStorage.setItem('nc-review-author',a)}catch(e){}}
 function elNum(n){return (Math.round(n*1000)/1000)}
+function loadLoopState(){
+  return http('https://raw.githubusercontent.com/ari-builds/blumer-homes-review/main/.review/state.json?t='+Date.now())
+    .then(function(s){loopState=s||{};return loopState})
+    .catch(function(){loopState={};return loopState});
+}
+function statusOf(c){
+  var st=(loopState.comments||{})[c.id];
+  return st?st.status:null;
+}
 
 // ---------- element anchoring ----------
 function cssPath(el){
@@ -243,10 +262,13 @@ function openBox(target){
 function threadTop(){return comments.find(function(c){return c.id===activeThread})}
 function repliesOf(id){return comments.filter(function(c){return c.reply_to===id})}
 function statusLabel(c){
-  if(c.status==='applied')return['applied',''];
-  if(c.status==='asked')return['asked why','asked'];
-  if(c.status==='ariana')return['needs ariana','ariana'];
-  if(c.status==='live')return['live','live'];
+  var st=statusOf(c);
+  if(st==='applied')return['applied','applied'];
+  if(st==='asked')return['asked why','asked'];
+  if(st==='ariana')return['needs ariana','ariana'];
+  if(st==='live')return['live','live'];
+  if(st==='clarify')return['needs more info',''];
+  if(st==='failed')return['failed',''];
   if(c.approved)return['waiting for approval','wait'];
   return['new',''];
 }
@@ -255,6 +277,9 @@ function openThread(c){
   var t=$('#rv-th');
   var msg=[c].concat(repliesOf(c.id));
   var sl=statusLabel(c);
+  var st=statusOf(c);
+  var isApplied = st === 'applied';
+  var isLive = st === 'live';
   var html='<div style="display:flex;justify-content:space-between;align-items:center"><b>Comment</b><button type="button" class="rv-b" id="rv-tx">Close</button></div>'+
    '<div class="rv-st '+sl[1]+'" style="margin:6px 0;display:inline-block">'+esc(sl[0])+'</div>';
   msg.forEach(function(m){
@@ -263,6 +288,14 @@ function openThread(c){
       (m.suggested_text?'<div class="rv-sg"><b>Suggested:</b> '+esc(m.suggested_text)+'</div>':'')+
       '</div>';
   });
+  if(isApplied){
+    html+='<div class="rv-btns" style="margin-top:6px;display:flex;gap:8px">'+
+      '<button type="button" class="rv-b rv-p" id="rv-approve">Approve</button>'+
+      '<button type="button" class="rv-b" id="rv-change">Change</button>'+
+      '</div>';
+  }else if(isLive){
+    html+='<div style="margin-top:6px;color:#2E7D5B;font-size:12px">This change is live on the official site.</div>';
+  }
   html+='<textarea id="rv-rep" rows="2" maxlength="400" placeholder="Reply..."></textarea>'+
    '<div class="rv-btns" style="margin-top:6px"><button type="button" class="rv-b rv-p" id="rv-send">Reply</button>'+
    (IS_ARIANA&&!c.resolved?'<button type="button" class="rv-b" id="rv-res">Mark resolved</button>':'')+
@@ -281,6 +314,13 @@ function openThread(c){
     t.style.left='16px';t.style.top='16px';
   }
   $('#rv-tx').onclick=function(){t.style.display='none';activeThread=null};
+  var ap=$('#rv-approve');
+  if(ap)ap.onclick=function(){
+    postComment({selector:c.selector,offsetX:c.offsetX,offsetY:c.offsetY,text:'Approve',author:'Steve',reply_to:c.id})
+      .then(function(){t.style.display='none';activeThread=null});
+  };
+  var ch=$('#rv-change');
+  if(ch)ch.onclick=function(){$('#rv-rep').focus();$('#rv-rep').value='';};
   $('#rv-send').onclick=function(){
     var v=$('#rv-rep').value.trim();if(!v)return;
     postComment({selector:c.selector,offsetX:c.offsetX,offsetY:c.offsetY,text:v,author:AUTHOR,reply_to:c.id})
@@ -320,32 +360,56 @@ var versions=[];
 function openHistory(){
   var p=$('#rv-panel');
   if(p&&p.style.display==='block'){p.style.display='none';return}
-  fetch('https://api.github.com/repos/ari-builds/blumer-homes-review/commits?per_page=30')
-    .then(function(r){return r.json()})
-    .then(function(list){
-      versions=list||[];
-      renderHistory();
-      p.style.display='block';
-    });
+  Promise.all([
+    fetch('https://api.github.com/repos/ari-builds/blumer-homes-review/commits?per_page=30').then(function(r){return r.json()}),
+    loadLoopState()
+  ]).then(function(res){
+    versions=res[0]||[];
+    renderHistory();
+    p.style.display='block';
+  });
 }
 function renderHistory(){
   var p=$('#rv-panel');
   if(!p){
     p=document.createElement('div');p.id='rv-panel';document.body.appendChild(p);
   }
+  var st=(loopState.comments||{});
+  var off=(loopState.official||[]);
   var html='<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">Version history</h4><button type="button" class="rv-b" id="rv-hx">Close</button></div>';
   if(!versions.length){html+='<div class="rv-ver">Loading versions…</div>'}
   versions.forEach(function(v,i){
     var m=v.commit.message.split('\n')[0];
     var steve=m.indexOf('Steve #')===0||m.indexOf('Steve approved')===0;
+    var cid=null, whostatus='', who='';
+    if(m.indexOf('Steve #')===0){
+      var mm=m.match(/Steve #([^\s:]+)/);
+      if(mm){cid=mm[1]; var cs=st[cid]; if(cs){who=' (Steve)'; whostatus=' · '+cs.status}}
+    }else if(m.indexOf('Steve approved')===0){
+      var mm=m.match(/Steve approved #([^\s:]+)/);
+      if(mm){cid=mm[1]; var cs=st[cid]; if(cs){who=' (Steve approved)'; whostatus=' · '+cs.status}}
+    }
     html+='<div class="rv-ver"><b>'+esc(m.slice(0,60))+'</b>'+
-      '<div class="rv-meta">'+new Date(v.commit.author.date).toLocaleString()+' · '+v.sha.slice(0,7)+'</div>'+
+      '<div class="rv-meta">'+new Date(v.commit.author.date).toLocaleString()+' · '+v.sha.slice(0,7)+who+whostatus+'</div>'+
       '<div class="rv-btns">'+
       '<button type="button" class="rv-b" onclick="window.open(\'https://ari-builds.github.io/blumer-homes-review/?review='+KEY+'&v='+v.sha+'\',\'_blank\')">Preview</button>'+
       (i>0?'<button type="button" class="rv-b" data-sha="'+v.sha+'" data-act="restore">Restore</button>':'')+
-      (steve&&IS_ARIANA?'<button type="button" class="rv-b" data-sha="'+v.sha+'" data-act="revert-official">Revert on official</button>':'')+
       '</div></div>';
   });
+  // Official pushes (Ariana only)
+  if(IS_ARIANA && off.length){
+    html+='<hr style="margin:12px 0;border:none;border-top:1px solid #ECE9E2"><h5 style="margin:0 0 6px">Official pushes</h5>';
+    off.forEach(function(o){
+      var m=o.summary||'Steve edit';
+      html+='<div class="rv-ver"><b>'+esc(m)+'</b>'+
+        '<div class="rv-meta">'+new Date(o.ts).toLocaleString()+' · '+o.sha.slice(0,7)+
+        (o.revert_of?' · revert of '+o.revert_of.slice(0,7):'')+'</div>'+
+        '<div class="rv-btns">'+
+        '<button type="button" class="rv-b" onclick="window.open(\'https://ari-builds.github.io/blumer-homes-preview/?v='+o.sha+'\',\'_blank\')">Preview</button>'+
+        '<button type="button" class="rv-b" data-sha="'+o.sha+'" data-act="revert-official">Revert</button>'+
+        '</div></div>';
+    });
+  }
   html+='<div class="rv-btns" style="margin-top:10px"><button type="button" class="rv-b" id="rv-undo">Undo last change</button></div>';
   p.innerHTML=html;
   $('#rv-hx').onclick=function(){p.style.display='none'};
@@ -371,6 +435,10 @@ function restoreTo(sha){
 }
 
 // ---------- init ----------
+loadLoopState();
 loadComments().then(renumberAndPlace);
-setInterval(function(){loadComments().then(function(){renumberAndPlace();placeAll()})},20000);
+setInterval(function(){
+  loadLoopState();
+  loadComments().then(function(){renumberAndPlace();placeAll()})
+},20000);
 })();
