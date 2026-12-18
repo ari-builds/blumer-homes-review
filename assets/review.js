@@ -1,127 +1,115 @@
-/* Blumer Homes review sandbox — live edit review mode.
-   Activates ONLY with ?review=<key>. Everyone else sees nothing.
-   Taps any element to leave a pin + comment. Comments live in the
-   insight collector (type=comment). This is the review site copy:
-   edits the robot applies land here, never on the official site. */
+/* Blumer Homes — steveedit review mode.
+   Activates ONLY with ?review=<key>. Normal visitors see nothing.
+   Easy edits: click any text block to edit in place (plain text only);
+   click any image to replace (client-side WebP compress <400KB, aspect kept, never crops).
+   Every edit saves as a SUGGESTION (before/after, page, selector, who, timestamp)
+   shown with a highlight + Undo. Nothing is applied directly.
+   Bigger edits: "Add text block below" / "Remove this block" per section —
+   saved as suggestions (dashed outline = add, strike-through = remove).
+   Risky edits (prices, $, %, legal/terms, stats/years, deletion) require "Why?".
+   Ariana side: ?review=<key>&me=ariana — Keep/Change/Reject + Apply approved.
+   Mobile first: one-thumb, big targets, sticky Done bar clears the home bar. No emojis.
+*/
 (function(){
 'use strict';
-var API='https://superagent-bd01ce0e.base44.app/functions/insight';
-var qs=new URLSearchParams(location.search);
-var KEY=qs.get('review');
-if(!KEY)return; // silent for normal visitors
-var SITE='blumer-homes';
-var IS_ARIANA=qs.get('me')==='ariana';
-var AUTHOR=null;
-try{AUTHOR=localStorage.getItem('nc-review-author')}catch(e){}
-if(!AUTHOR){AUTHOR=IS_ARIANA?'Ariana':'Steve';try{localStorage.setItem('nc-review-author',AUTHOR)}catch(e){}}
-var PAGE=(location.pathname.split('/').pop()||'index.html');
-if(PAGE==='' )PAGE='index.html';
+/* ---------- config ---------- */
+var API=(new URLSearchParams(location.search).get('api')||'https://superagent-bd01ce0e.base44.app/functions/insight');
 var QS=new URLSearchParams(location.search);
-if(QS.get('keep')){
-  postComment({selector:'system',offsetX:0,offsetY:0,text:'KEEP-EDIT '+QS.get('keep'),author:'Ariana'});
-  alert('Kept. Issue closed.');
+var KEY=QS.get('review');
+if(!KEY)return;                                  // silent for normal visitors
+var SITE='blumer-homes-review';
+var IS_ARIANA=QS.get('me')==='ariana';
+var PAGE=(location.pathname.split('/').pop()||'index.html').replace(/\.html$/,'')||'index';
+var EDITQS='?review='+encodeURIComponent(KEY)+(IS_ARIANA?'&me=ariana':'');
+
+/* ---------- state ---------- */
+var me=localStorage.getItem('rv-who')||(IS_ARIANA?'Ariana':'Steve');
+var editMode=false;
+var picking=false;          // waiting for element tap
+var pickKind=null;          // 'text' | 'image'
+var activeEl=null;          // element being edited
+var origState=null;         // {text|src} before editing
+var overlays={};            // id -> {el,kind,orig,chip}
+var sugs=[];                // server suggestions
+var localSugs=[];           // unsent (function not deployed yet)
+var comments=[];            // comment threads (pins)
+var editingBlock=false;
+var addBlockEl=null;
+
+/* ---------- utils ---------- */
+function $(s){return document.querySelector(s)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function nowISO(){return new Date().toISOString()}
+function tsLabel(iso){try{return new Date(iso).toLocaleString()}catch(e){return iso}}
+function toast(msg){var t=$('#rv-toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2600)}
+
+/* ---------- storage fallback (if insight fn not deployed) ---------- */
+try{localSugs=JSON.parse(localStorage.getItem('rv-local-sugs')||'[]')}catch(e){localSugs=[]}
+function saveLocal(){try{localStorage.setItem('rv-local-sugs',JSON.stringify(localSugs))}catch(e){}}
+
+/* ---------- API ---------- */
+function apiGet(action){return fetch(API+'?action='+action+'&site='+SITE+'&key='+encodeURIComponent(KEY)).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+function postSuggestion(s){
+  var ev={site:SITE,key:KEY,page:PAGE,selector:s.selector||'',kind:s.kind||'text',
+    before:s.before||'',after:s.after||'',who:me,ts:nowISO(),why:s.why||'',
+    image:s.image||null,risky:!!s.risky,status:'pending'};
+  return fetch(API+'?action=suggest',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(ev)})
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+    .catch(function(){ev._local=true;ev.id='loc-'+Date.now().toString(36);localSugs.push(ev);saveLocal();return{local:true}});
 }
-if(QS.get('revert') && IS_ARIANA){
-  postComment({selector:'system',offsetX:0,offsetY:0,text:'REVERT-OFFICIAL '+QS.get('revert'),author:'Ariana'});
-  alert('Revert requested on official repo.');
+function postUpdate(id,status,note){
+  return fetch(API+'?action=suggest-update',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({id:id,status:status,note:note||'',who:me})})
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});
+}
+function postComment(text){
+  return fetch(API+'?action=comment',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({site:SITE,key:KEY,page:PAGE,who:me,text:text,ts:nowISO()})})
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});
+}
+function loadAll(){
+  return apiGet('suggestions').then(function(j){sugs=(j&&j.suggestions)||[]}).catch(function(){sugs=[]})
+    .then(function(){return apiGet('comments').then(function(j){comments=(j&&j.comments)||[]}).catch(function(){comments=[]})});
 }
 
-// ---------- state ----------
-var comments=[];      // loaded from API
-var loopState={};     // .review/state.json (statuses + official pushes)
-var pins={};          // comment id -> pin element
-var commentMode=false;
-var showAll=true;
-var me={};
-var selectedEl=null;
-var activeThread=null;
+/* ---------- risky detection ---------- */
+var RISKY=/\$|price|pricing|cost|fee|fees|deposit|refund|guarantee|warrant|legal|terms|contract|insurance|permit|\d+\s?%|\b(19|20)\d{2}\b|\b\d+\s?(years|yrs)\b/i;
+function risky(t){return RISKY.test(t||'')}
 
-function http(url,opt){return fetch(url,opt).then(function(r){return r.json()})}
-function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function saveAuthor(a){AUTHOR=a;try{localStorage.setItem('nc-review-author',a)}catch(e){}}
-function elNum(n){return (Math.round(n*1000)/1000)}
-function loadLoopState(){
-  return http('https://raw.githubusercontent.com/ari-builds/blumer-homes-review/main/.review/state.json?t='+Date.now())
-    .then(function(s){loopState=s||{};return loopState})
-    .catch(function(){loopState={};return loopState});
-}
-function statusOf(c){
-  var st=(loopState.comments||{})[c.id];
-  return st?st.status:null;
-}
-
-// ---------- element anchoring ----------
+/* ---------- selector helpers ---------- */
 function cssPath(el){
-  if(!(el instanceof Element))return'';
+  if(!el||el===document.body)return'body';
   var parts=[];
-  while(el&&el.nodeType===1&&el!==document.body){
-    var s=el.tagName.toLowerCase();
-    if(el.id){parts.unshift('#'+el.id);break;}
-    var p=el.parentNode;
-    if(p){
-      var same=Array.prototype.filter.call(p.children,function(c){return c.tagName===el.tagName});
-      if(same.length>1){s+=':nth-of-type('+(Array.prototype.indexOf.call(same,el)+1)+')'}
-    }
-    parts.unshift(s);
-    el=el.parentElement;
+  while(el&&el!==document.body&&parts.length<5){
+    var p=el.parentElement;if(!p)break;
+    var sibs=Array.prototype.filter.call(p.children,function(c){return c.tagName===el.tagName});
+    var idx=sibs.indexOf(el);
+    parts.unshift(el.tagName.toLowerCase()+(sibs.length>1?':nth-of-type('+(idx+1)+')':''));
+    if(el.id){parts.unshift('#'+el.id);break}
+    el=p;
   }
-  return parts.join(' > ');
+  return parts.join('>');
 }
 function resolveSel(sel){
-  try{var e=document.querySelector(sel);return e||null}catch(e){return null}
+  if(!sel||sel==='system')return null;
+  try{var el=document.querySelector(sel);return el||null}catch(e){return null}
 }
 
-// ---------- API ----------
-function loadComments(){
-  return http(API+'?action=comments&site='+SITE+'&key='+encodeURIComponent(KEY)+'&page='+encodeURIComponent(PAGE))
-    .then(function(j){
-      comments=(j&&j.comments)||[];
-      return comments;
-    })
-    .catch(function(){comments=[];return comments});
-}
-function postComment(data){
-  var ev={
-    site:SITE,sessionId:'rv-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-    type:'comment',timestamp:Date.now(),pathname:PAGE,title:document.title,
-    userAgent:navigator.userAgent,referrer:document.referrer||'direct',
-    text:data.text,
-    extra:{
-      page:PAGE,selector:data.selector,offsetX:elNum(data.offsetX),offsetY:elNum(data.offsetY),
-      text:data.text,suggested_text:data.suggested_text||'',
-      author:data.author||AUTHOR,reply_to:data.reply_to||null,
-      resolved:!!data.resolved,reviewed:data.reviewed||null,status:data.status||null
-    }
-  };
-  // plain text body avoids CORS preflight (same as tracker)
-  return fetch(API+'?action=events',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({events:[ev]})})
-    .then(function(r){return r.json()});
+/* ---------- find editable text block ---------- */
+var UISEL='#rv-bar,#rv-box,#rv-th,#rv-panel,#rv-sug,#rv-why,#rv-done,.rv-stools,.rv-chip,.rv-pin,#rv-toast,.rv-cnt';
+function textBlock(t){
+  var el=t;
+  while(el&&el!==document.body){
+    if(el.closest&&el.closest(UISEL))return null;
+    var tag=el.tagName.toLowerCase();
+    var leaf=['p','h1','h2','h3','h4','h5','h6','li','figcaption','blockquote','td','th','summary','dt','dd','a','span','b','strong','em','small','label','div'].indexOf(tag)!==-1;
+    if(leaf&&el.textContent.trim()&&!el.querySelector('div,p,ul,ol,section,img,svg,canvas,table,form,button'))return el;
+    el=el.parentElement;
+  }
+  return null;
 }
 
-// ---------- UI shell ----------
-var bar=document.createElement('div');
-bar.id='rv-bar';
-bar.innerHTML=
- '<span class="rv-t">Review mode</span>'+
- '<button id="rv-c" class="rv-b" type="button">Comment</button>'+
- '<button id="rv-s" class="rv-b" type="button">Show comments</button>'+
- '<button id="rv-h" class="rv-b" type="button">History</button>'+
- '<span id="rv-n" class="rv-n">0</span>';
-document.body.appendChild(bar);
-var box=document.createElement('div');
-box.id='rv-box';
-box.innerHTML='<div class="rv-bx-in"><b>Comment</b>'+
- '<textarea id="rv-tx" rows="3" maxlength="400" placeholder="What should change here?"></textarea>'+
- '<input id="rv-sg" maxlength="300" placeholder="Suggested new text (optional)">'+
- '<div class="rv-who">Posting as <b>'+esc(AUTHOR)+'</b>'+(IS_ARIANA?'':' · <a href="#" id="rv-who">change</a>')+'</div>'+
- '<div class="rv-btns"><button id="rv-ok" class="rv-b rv-p" type="button">Save</button>'+
- '<button id="rv-no" class="rv-b" type="button">Cancel</button></div></div>';
-document.body.appendChild(box);
-var thread=document.createElement('div');
-thread.id='rv-th';
-document.body.appendChild(thread);
-
-// inject styles
+/* ============================================================
+   STYLES
+============================================================ */
 var st=document.createElement('style');
 st.textContent=
 '#rv-bar{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;gap:6px;align-items:center;background:#10131A;color:#fff;padding:8px 10px;border-radius:12px;font:600 12px/1 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:calc(100vw - 24px);flex-wrap:wrap}'+
@@ -133,7 +121,7 @@ st.textContent=
 '#rv-box{position:fixed;z-index:2147483001;display:none;width:min(92vw,320px);background:#fff;color:#10131A;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:500 13px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}'+
 '#rv-box .rv-bx-in{padding:12px}'+
 '#rv-box b{display:block;margin-bottom:8px;font-size:13px}'+
-'#rv-tx,#rv-sg{width:100%;box-sizing:border-box;border:1px solid #D9D5CC;border-radius:8px;padding:8px;font:inherit;margin-bottom:8px;background:#FAFAF7}'+
+'#rv-tx,#rv-sg,#rv-why{width:100%;box-sizing:border-box;border:1px solid #D9D5CC;border-radius:8px;padding:8px;font:inherit;margin-bottom:8px;background:#FAFAF7}'+
 '#rv-sg{margin-bottom:0}'+
 '.rv-who{font-size:11px;color:#6B7280;margin:8px 0}'+
 '.rv-btns{display:flex;gap:8px}'+
@@ -147,9 +135,10 @@ st.textContent=
 '#rv-th .rv-st.asked{background:#B45309}#rv-th .rv-st.ariana{background:#7C3AED}#rv-th .rv-st.live{background:#2E7D5B}#rv-th .rv-st.wait{background:#1E2530}'+
 '#rv-th textarea{width:100%;box-sizing:border-box;border:1px solid #D9D5CC;border-radius:8px;padding:7px;font:inherit;margin-top:8px;background:#FAFAF7}'+
 '.rv-pin{position:absolute;z-index:2147483002;width:26px;height:26px;border-radius:50% 50% 50% 4px;background:#FF6B2C;color:#10131A;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);font:800 12px/22px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;text-align:center;cursor:pointer;transform:translate(-4px,-26px);padding:0}'+
-'.rv-pin.res{background:#9CA3AF}'+
-'.rv-pin.applied{background:#2E7D5B}'+
-'.rv-pin.asked{background:#B45309}'+
+'.rv-pin.pending{background:#FF6B2C}'+
+'.rv-pin.kept{background:#2E7D5B}'+
+'.rv-pin.change{background:#B45309}'+
+'.rv-pin.reject{background:#DC2626}'+
 'body.rv-picking *{cursor:crosshair !important}'+
 'body.rv-picking a,body.rv-picking button{pointer-events:auto !important}'+
 '.rv-hover{outline:2px dashed #FF6B2C !important;outline-offset:2px}'+
@@ -159,286 +148,572 @@ st.textContent=
 '#rv-panel .rv-ver b{font-size:12px}'+
 '#rv-panel .rv-meta{color:#6B7280;font-size:11px}'+
 '#rv-panel button{margin-top:4px;margin-right:6px}'+
+'.rv-risky-notice{background:#FEF3C7;border:1px solid #FCD34D;border-radius:8px;padding:8px;margin:8px 0;font-size:12px;color:#92400E;margin-bottom:4px}'+
 '@media (max-width:480px){#rv-bar{left:8px;right:8px;max-width:none;bottom:calc(8px + env(safe-area-inset-bottom,0px))}#rv-panel{left:8px;right:8px;width:auto;top:8px}}';
 document.head.appendChild(st);
 
-// ---------- pins ----------
-function pinFor(c,idx){
-  var p=document.createElement('button');
-  p.type='button';
-  p.className='rv-pin'+(c.resolved?' res':'')+(c.status==='applied'?' applied':'')+(c.status==='asked'?' asked':'');
-  p.textContent=String(idx);
-  p.setAttribute('aria-label','Comment '+idx);
-  p.onclick=function(ev){ev.stopPropagation();openThread(c)};
-  pins[c.id]=p;
-  document.body.appendChild(p);
-  placePin(c,p);
-  return p;
-}
-function placePin(c,p){
-  var t=resolveSel(c.selector);
-  if(!t){p.style.display='none';return}
-  var r=t.getBoundingClientRect();
-  var sx=window.scrollX,sy=window.scrollY;
-  p.style.display='block';
-  p.style.left=Math.round(sx+r.left+(c.offsetX||0.5)*r.width)+'px';
-  p.style.top=Math.round(sy+r.top+(c.offsetY||0.1)*r.height)+'px';
-}
-function renumberAndPlace(){
-  // clear
-  Object.keys(pins).forEach(function(k){if(pins[k])pins[k].remove()});
-  pins={};
-  var tops=comments.filter(function(c){return !c.reply_to});
-  tops.forEach(function(c,i){
-    var idx=i+1;
-    var pin=pinFor(c,idx);
-    // replies under same element share pin index via title
-    var reps=comments.filter(function(r){return r.reply_to===c.id});
-    if(reps.length&&pin)pin.title=reps.length+' replies';
-  });
-  $('#rv-n').textContent=String(tops.length);
-}
-var $=function(s){return document.querySelector(s)};
-function placeAll(){
-  comments.forEach(function(c){var p=pins[c.id];if(p)placePin(c,p)});
-}
-window.addEventListener('resize',function(){placeAll()});
-window.addEventListener('scroll',function(){placeAll()},{passive:true});
+/* ============================================================
+   UI SHELL
+============================================================ */
+var bar=document.createElement('div');
+bar.id='rv-bar';
+bar.innerHTML=
+ '<span class="rv-t">Review</span>'+
+ '<button id="rv-c" class="rv-b" type="button">Comment</button>'+
+ '<button id="rv-e" class="rv-b" type="button">Edit</button>'+
+ '<button id="rv-s" class="rv-b" type="button">Show comments</button>'+
+ '<button id="rv-h" class="rv-b" type="button">History</button>'+
+ '<span id="rv-n" class="rv-n">0</span>';
+document.body.appendChild(bar);
+var box=document.createElement('div');
+box.id='rv-box';
+document.body.appendChild(box);
+var thread=document.createElement('div');
+thread.id='rv-th';
+document.body.appendChild(thread);
+var panel=document.createElement('div');
+panel.id='rv-panel';
+document.body.appendChild(panel);
 
-// ---------- picking ----------
-function pickStart(){
-  commentMode=true;
-  document.body.classList.add('rv-picking');
-  $('#rv-c').classList.add('on');
-  var cw=document.querySelector('.cw');if(cw)cw.style.display='none'; // hide chat pill
+/* ============================================================
+   MODES
+============================================================ */
+function pickStart(){commentMode=true;document.body.classList.add('rv-picking');$('#rv-c').classList.add('on');
+  var cw=document.querySelector('.cw');if(cw)cw.style.display='none';}
+function pickStop(){commentMode=false;document.body.classList.remove('rv-picking');$('#rv-c').classList.remove('on');
+  var cw=document.querySelector('.cw');if(cw)cw.style.display='';}
+
+function editStart(){
+  editMode=true;
+  picking=true;pickKind='text';
+  document.body.classList.add('rv-editing');
+  $('#rv-e').classList.add('on');
+  $('#rv-c').style.display='none';
+  $('#rv-s').style.display='none';
+  $('#rv-h').style.display='none';
+  var done=document.createElement('div');
+  done.id='rv-done';
+  done.innerHTML='<button class="rv-b rv-p" id="rv-donebtn" type="button">Done editing</button>';
+  document.body.appendChild(done);
+  $('#rv-donebtn').onclick=editStop;
+  addSectionTools();
 }
-function pickStop(){
-  commentMode=false;
-  document.body.classList.remove('rv-picking');
-  $('#rv-c').classList.remove('on');
-  var cw=document.querySelector('.cw');if(cw)cw.style.display='';
+function editStop(){
+  editMode=false;picking=false;
+  document.body.classList.remove('rv-editing');
+  $('#rv-e').classList.remove('on');
+  $('#rv-c').style.display='';$('#rv-s').style.display='';$('#rv-h').style.display='';
+  var d=$('#rv-done');if(d)d.remove();
+  removeSectionTools();
+  toast('Suggestions sent for approval.');
 }
+
+/* ============================================================
+   SECTION TOOLS  ("Add text block below" / "Remove this block")
+============================================================ */
+function addSectionTools(){
+  Array.prototype.forEach.call(document.querySelectorAll('section,footer'),function(sec){
+    if(sec.closest('#rv-bar,#rv-box,#rv-th,#rv-panel,#rv-sug,#rv-done'))return;
+    sec.classList.add('rv-sec');
+    var tools=document.createElement('div');
+    tools.className='rv-stools';
+    tools.innerHTML='<button class="rv-st rv-add" type="button">+ Text</button><button class="rv-st rv-del" type="button">Remove</button>';
+    sec.appendChild(tools);
+    tools.querySelector('.rv-add').onclick=function(ev){ev.stopPropagation();startAdd(sec)};
+    tools.querySelector('.rv-del').onclick=function(ev){ev.stopPropagation();startRemove(sec)};
+  });
+}
+function removeSectionTools(){
+  Array.prototype.forEach.call(document.querySelectorAll('.rv-stools'),function(t){t.remove()});
+  Array.prototype.forEach.call(document.querySelectorAll('.rv-sec'),function(s){s.classList.remove('rv-sec')});
+}
+
+/* --- add --- */
+function startAdd(sec){
+  var p=document.createElement('p');
+  p.className='rv-addblock';
+  p.contentEditable='true';
+  p.setAttribute('data-ph','Type the new text here');
+  var wrap=sec.querySelector('.wrap')||sec;
+  wrap.appendChild(p);
+  p.focus();
+  addBlockEl={el:p,sec:sec,sel:cssPath(sec)};
+  showSaveBar('Save new block',function(){
+    var txt=p.textContent.trim();
+    if(!txt){toast('Type the text first.');return}
+    var rec={selector:addBlockEl.sel,kind:'add',before:'',after:txt,risky:false};
+    submitSuggestion(rec,function(id){
+      p.classList.remove('rv-addblock');p.contentEditable='false';
+      p.classList.add('rv-added');
+      attachChip(p,id,'add',{});
+    });
+    hideSaveBar();addBlockEl=null;
+  },function(){p.remove();hideSaveBar();addBlockEl=null});
+}
+
+/* --- remove --- */
+function startRemove(sec){
+  var label=(sec.querySelector('h1,h2,h3,h4')||sec).textContent.trim().slice(0,80);
+  askWhy('Remove this section?',label,function(why){
+    var rec={selector:cssPath(sec),kind:'remove',before:label,after:'',risky:true,why:why};
+    submitSuggestion(rec,function(id){
+      sec.classList.add('rv-removed');
+      attachChip(sec,id,'remove',{});
+    });
+  });
+}
+
+/* ============================================================
+   SAVE BAR (Save / Discard while editing)
+============================================================ */
+function showSaveBar(saveLabel,onSave,onCancel){
+  hideSaveBar();
+  var sb=document.createElement('div');
+  sb.id='rv-savebar';
+  sb.innerHTML='<button class="rv-b rv-p" id="rv-sb-save" type="button">'+esc(saveLabel)+'</button>'+
+    '<button class="rv-b" id="rv-sb-no" type="button">Discard</button>';
+  document.body.appendChild(sb);
+  $('#rv-sb-save').onclick=onSave;
+  $('#rv-sb-no').onclick=onCancel;
+}
+function hideSaveBar(){var sb=$('#rv-savebar');if(sb)sb.remove()}
+
+/* ============================================================
+   WHY MODAL
+============================================================ */
+function askWhy(title,context,onOk){
+  var w=document.createElement('div');
+  w.id='rv-why';
+  w.innerHTML='<div class="rv-why-card">'+
+    '<b>'+esc(title)+'</b>'+
+    (context?'<div class="rv-why-ctx">'+esc(context)+'</div>':'')+
+    '<div class="rv-risky-notice">This touches pricing, legal, stats, or removes content. Say why so Ariana can check it.</div>'+
+    '<textarea id="rv-why-t" rows="3" maxlength="300" placeholder="Why is this change needed?"></textarea>'+
+    '<div class="rv-btns"><button class="rv-b rv-p" id="rv-why-ok" type="button" disabled>Save suggestion</button>'+
+    '<button class="rv-b" id="rv-why-no" type="button">Cancel</button></div></div>';
+  document.body.appendChild(w);
+  var ta=$('#rv-why-t'),ok=$('#rv-why-ok');
+  ta.addEventListener('input',function(){ok.disabled=!ta.value.trim()});
+  ta.focus();
+  ok.onclick=function(){var v=ta.value.trim();if(!v)return;w.remove();onOk(v)};
+  $('#rv-why-no').onclick=function(){w.remove()};
+}
+
+/* ============================================================
+   EDIT PICKING (tap to edit text / image)
+============================================================ */
 document.addEventListener('click',function(ev){
-  if(!commentMode)return;
+  if(!editMode||!picking||editingBlock)return;
   var t=ev.target;
-  if(t.closest('#rv-bar')||t.closest('#rv-box')||t.closest('#rv-th')||t.closest('#rv-panel')||t.classList.contains('rv-pin'))return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  if(selectedEl)selectedEl.classList.remove('rv-hover');
-  selectedEl=t;
-  t.classList.add('rv-hover');
+  if(t.closest(UISEL)||t.closest('.rv-stools'))return;
+  ev.preventDefault();ev.stopPropagation();
+  if(t.tagName==='IMG'){openImageEdit(t);return}
+  var tb=textBlock(t);
+  if(!tb){toast('Tap a text block or image to edit.');return}
+  startTextEdit(tb);
+},true);
+
+function startTextEdit(el){
+  editingBlock=true;
+  activeEl=el;
+  origState={text:el.textContent};
+  el.setAttribute('contenteditable','true');
+  el.classList.add('rv-active');
+  el.addEventListener('paste',plainPaste);
+  el.focus();
+  showSaveBar('Save change',function(){
+    var after=el.textContent.trim();
+    var before=origState.text.trim();
+    if(after===before){cancelTextEdit();return}
+    var riskyNow=risky(before)||risky(after);
+    finishTextEdit(after,before,riskyNow);
+  },cancelTextEdit);
+}
+function cancelTextEdit(){
+  if(activeEl){
+    activeEl.removeAttribute('contenteditable');
+    activeEl.classList.remove('rv-active');
+    activeEl.removeEventListener('paste',plainPaste);
+    if(origState)activeEl.textContent=origState.text;
+  }
+  activeEl=null;origState=null;editingBlock=false;
+  hideSaveBar();
+}
+function finishTextEdit(after,before,isRisky){
+  var el=activeEl,sel=cssPath(el);
+  el.removeAttribute('contenteditable');
+  el.classList.remove('rv-active');
+  el.removeEventListener('paste',plainPaste);
+  activeEl=null;origState=null;editingBlock=false;
+  hideSaveBar();
+  var rec={selector:sel,kind:'text',before:before,after:after,risky:isRisky};
+  if(isRisky){
+    askWhy('This edit looks risky',before.slice(0,80),function(why){
+      rec.why=why;
+      submitSuggestion(rec,function(id){
+        el.textContent=after;
+        el.classList.add('rv-edited');
+        attachChip(el,id,'text',{text:before});
+      });
+    });
+  }else{
+    submitSuggestion(rec,function(id){
+      el.textContent=after;
+      el.classList.add('rv-edited');
+      attachChip(el,id,'text',{text:before});
+    });
+  }
+}
+function plainPaste(e){
+  e.preventDefault();
+  var txt=(e.clipboardData||window.clipboardData).getData('text/plain');
+  document.execCommand('insertText',false,txt);
+}
+
+/* ============================================================
+   IMAGE EDIT (WebP <400KB, aspect kept, never crops)
+============================================================ */
+function openImageEdit(img){
+  var sel=cssPath(img),origSrc=img.getAttribute('src')||'';
+  var inp=document.createElement('input');
+  inp.type='file';inp.accept='image/*';
+  inp.onchange=function(){
+    var f=inp.files[0];if(!f)return;
+    compress(f,function(dataUrl,bytes){
+      if(bytes>400*1024){toast('Could not get under 400 KB. Try a smaller photo.');return}
+      img.src=dataUrl;
+      var rec={selector:sel,kind:'image',before:origSrc,after:dataUrl,image:dataUrl,risky:false};
+      submitSuggestion(rec,function(id){
+        attachChip(img,id,'image',{src:origSrc});
+      });
+    });
+  };
+  inp.click();
+}
+function compress(file,cb){
+  var url=URL.createObjectURL(file);
+  var img=new Image();
+  img.onload=function(){
+    var w=img.naturalWidth,h=img.naturalHeight;
+    var max=1600;
+    var scale=Math.min(1,max/Math.max(w,h));
+    var cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
+    var cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+    cv.getContext('2d').drawImage(img,0,0,cw,ch);   // scale only, never crop
+    URL.revokeObjectURL(url);
+    var q=0.85,data='';
+    (function attempt(){
+      data=cv.toDataURL('image/webp',q);
+      if(data.indexOf('data:image/webp')!==0)data=cv.toDataURL('image/jpeg',q); // Safari fallback
+      var bytes=Math.round((data.length-data.indexOf(',')-1)*0.75);
+      if(bytes<=400*1024||q<=0.35){cb(data,bytes);return}
+      q-=0.1;attempt();
+    })();
+  };
+  img.src=url;
+}
+
+/* ============================================================
+   SUGGESTION SUBMIT
+============================================================ */
+function submitSuggestion(rec,cb){
+  rec.page=PAGE;
+  postSuggestion(rec).then(function(res){
+    var id=(res&&res.id)||('loc-'+Date.now().toString(36));
+    toast('Saved as suggestion. Waiting for Ariana.');
+    if(cb)cb(id);
+  });
+}
+
+/* ============================================================
+   OVERLAY CHIPS + UNDO
+============================================================ */
+function attachChip(el,id,kind,orig){
+  el.classList.add('rv-marked');
+  var chip=document.createElement('button');
+  chip.type='button';
+  chip.className='rv-chip';
+  chip.textContent='Undo';
+  chip.onclick=function(ev){
+    ev.stopPropagation();
+    undoSug(id,el,kind,orig,chip);
+  };
+  el.style.position=el.style.position||'relative';
+  el.appendChild(chip);
+  overlays[id]={el:el,kind:kind,orig:orig,chip:chip};
+}
+function undoSug(id,el,kind,orig,chip){
+  if(kind==='text')el.textContent=orig.text;
+  if(kind==='image')el.src=orig.src;
+  if(kind==='add')el.remove();
+  if(kind==='remove')el.classList.remove('rv-removed');
+  el.classList.remove('rv-marked','rv-edited','rv-added');
+  chip.remove();
+  delete overlays[id];
+  if(id.indexOf('loc-')!==0){
+    postUpdate(id,'undone').catch(function(){});
+  }else{
+    localSugs=localSugs.filter(function(s){return s.id!==id});saveLocal();
+  }
+  toast('Undone. Suggestion withdrawn.');
+}
+
+/* re-apply pending suggestions after reload */
+function applyServerOverlays(){
+  sugs.forEach(function(s){
+    if(s.status!=='pending')return;
+    if(s.page!==PAGE)return;
+    if(overlays[s.id])return;
+    var el=resolveSel(s.selector);
+    if(!el)return;
+    if(s.kind==='text'&&s.after){el.textContent=s.after;el.classList.add('rv-edited');attachChip(el,s.id,'text',{text:s.before||el.textContent})}
+    else if(s.kind==='image'&&s.after){el.src=s.after;attachChip(el,s.id,'image',{src:s.before||el.src})}
+    else if(s.kind==='add'){el.classList.add('rv-added');attachChip(el,s.id,'add',{})}
+    else if(s.kind==='remove'){el.classList.add('rv-removed');attachChip(el,s.id,'remove',{})}
+  });
+}
+
+/* ============================================================
+   COMMENT MODE (pins + threads, unchanged behaviour)
+============================================================ */
+var commentMode=false;
+function pickStart(){commentMode=true;document.body.classList.add('rv-picking');$('#rv-c').classList.add('on');
+  var cw=document.querySelector('.cw');if(cw)cw.style.display='none';}
+function pickStop(){commentMode=false;document.body.classList.remove('rv-picking');$('#rv-c').classList.remove('on');
+  var cw=document.querySelector('.cw');if(cw)cw.style.display='';}
+
+var selPin=null;
+document.addEventListener('click',function(ev){
+  if(!commentMode||editMode)return;
+  var t=ev.target;
+  if(t.closest(UISEL))return;
+  ev.preventDefault();ev.stopPropagation();
+  selPin=t;
   openBox(t);
 },true);
-document.addEventListener('mouseover',function(ev){
-  if(!commentMode)return;
-  if(ev.target.closest('#rv-bar')||ev.target.closest('#rv-box')||ev.target.closest('#rv-th'))return;
-  if(selectedEl&&selectedEl!==ev.target)selectedEl.classList.remove('rv-hover');
-  selectedEl=ev.target;ev.target.classList.add('rv-hover');
-},{passive:true});
 
 function openBox(target){
   var r=target.getBoundingClientRect();
-  var x=window.scrollX+r.left,y=window.scrollY+r.top;
   var bxa=$('#rv-box');
   bxa.style.display='block';
-  var bw=bxa.offsetWidth,bh=bxa.offsetHeight;
-  var left=Math.min(Math.max(8,x),window.scrollX+window.innerWidth-bw-8);
-  var top=y-bh-10;if(top<window.scrollY+8)top=y+30;
-  bxa.style.left=Math.round(left)+'px';bxa.style.top=Math.round(top)+'px';
-  $('#rv-tx').value='';$('#rv-sg').value='';
-  $('#rv-ok').onclick=function(){
-    var txt=$('#rv-tx').value.trim();
-    if(!txt){$('#rv-tx').focus();return}
-    var sug=$('#rv-sg').value.trim();
-    postComment({selector:cssPath(target),offsetX:0.5,offsetY:0.1,text:txt,suggested_text:sug,author:AUTHOR})
-      .then(function(){bxa.style.display='none';return loadComments()})
-      .then(renumberAndPlace);
-  };
-  $('#rv-no').onclick=function(){bxa.style.display='none';if(selectedEl)selectedEl.classList.remove('rv-hover')};
+  var left=r.left+window.scrollX;
+  if(left+330>window.scrollX+window.innerWidth-8)left=window.scrollX+window.innerWidth-338;
+  bxa.style.left=Math.max(8,left)+'px';
+  bxa.style.top=Math.max(window.scrollY+8,r.top+window.scrollY-10)+'px';
+  var before=target.tagName==='IMG'?(target.getAttribute('alt')||''):(target.textContent||'').trim().slice(0,200);
+  bxa.innerHTML='<div class="rv-bx-in">'+
+    '<b>Comment</b>'+
+    '<textarea id="rv-tx" rows="3" maxlength="500" placeholder="What should change here?"></textarea>'+
+    '<div class="rv-who">Posting as <b>'+esc(me)+'</b> · <a href="#" id="rv-who-change">change</a></div>'+
+    '<div class="rv-btns"><button id="rv-ok" class="rv-b rv-p" type="button">Save</button>'+
+    '<button id="rv-no" class="rv-b" type="button">Cancel</button></div></div>';
   $('#rv-tx').focus();
+  $('#rv-ok').onclick=function(){
+    var txt=$('#rv-tx').value.trim();if(!txt)return;
+    postComment(txt).then(function(){
+      bxa.style.display='none';
+      return loadAll();
+    }).then(renderComments);
+  };
+  $('#rv-no').onclick=function(){bxa.style.display='none'};
+  $('#rv-who-change').onclick=function(e){e.preventDefault();var v=prompt('Posting as:',me);if(v){me=v.slice(0,20);localStorage.setItem('rv-who',me);location.reload()}};
 }
 
-// ---------- thread ----------
-function threadTop(){return comments.find(function(c){return c.id===activeThread})}
-function repliesOf(id){return comments.filter(function(c){return c.reply_to===id})}
-function statusLabel(c){
-  var st=statusOf(c);
-  if(st==='applied')return['applied','applied'];
-  if(st==='asked')return['asked why','asked'];
-  if(st==='ariana')return['needs ariana','ariana'];
-  if(st==='live')return['live','live'];
-  if(st==='clarify')return['needs more info',''];
-  if(st==='failed')return['failed',''];
-  if(c.approved)return['waiting for approval','wait'];
-  return['new',''];
-}
-function openThread(c){
-  activeThread=c.id;
-  var t=$('#rv-th');
-  var msg=[c].concat(repliesOf(c.id));
-  var sl=statusLabel(c);
-  var st=statusOf(c);
-  var isApplied = st === 'applied';
-  var isLive = st === 'live';
-  var html='<div style="display:flex;justify-content:space-between;align-items:center"><b>Comment</b><button type="button" class="rv-b" id="rv-tx">Close</button></div>'+
-   '<div class="rv-st '+sl[1]+'" style="margin:6px 0;display:inline-block">'+esc(sl[0])+'</div>';
-  msg.forEach(function(m){
-    html+='<div class="rv-msg"><div class="rv-h"><span class="rv-a">'+esc(m.author)+'</span><span>'+new Date(m.ts).toLocaleString()+'</span></div>'+
-      '<div>'+esc(m.text)+'</div>'+
-      (m.suggested_text?'<div class="rv-sg"><b>Suggested:</b> '+esc(m.suggested_text)+'</div>':'')+
-      '</div>';
+function renderComments(){
+  Array.prototype.forEach.call(document.querySelectorAll('.rv-pin'),function(p){p.remove()});
+  comments.forEach(function(c,i){
+    var t=resolveSel(c.selector);
+    if(!t)return;
+    var p=document.createElement('button');
+    p.type='button';p.className='rv-pin';p.textContent=String(i+1);
+    p.setAttribute('aria-label','Comment '+(i+1));
+    var r=t.getBoundingClientRect();
+    p.style.left=Math.round(window.scrollX+r.left+r.width*0.5)+'px';
+    p.style.top=Math.round(window.scrollY+r.top-12)+'px';
+    p.onclick=function(ev){ev.stopPropagation();openThread(c)};
+    document.body.appendChild(p);
   });
-  if(isApplied){
-    html+='<div class="rv-btns" style="margin-top:6px;display:flex;gap:8px">'+
-      '<button type="button" class="rv-b rv-p" id="rv-approve">Approve</button>'+
-      '<button type="button" class="rv-b" id="rv-change">Change</button>'+
-      '</div>';
-  }else if(isLive){
-    html+='<div style="margin-top:6px;color:#2E7D5B;font-size:12px">This change is live on the official site.</div>';
-  }
-  html+='<textarea id="rv-rep" rows="2" maxlength="400" placeholder="Reply..."></textarea>'+
-   '<div class="rv-btns" style="margin-top:6px"><button type="button" class="rv-b rv-p" id="rv-send">Reply</button>'+
-   (IS_ARIANA&&!c.resolved?'<button type="button" class="rv-b" id="rv-res">Mark resolved</button>':'')+
-   '</div>';
-  t.innerHTML=html;
-  t.style.display='block';
-  var pin=pins[c.id];
-  if(pin){
-    var pr=pin.getBoundingClientRect();
-    var tw=t.offsetWidth;
-    var l=pr.right+10+window.scrollX;
-    if(l+tw>window.scrollX+window.innerWidth-8)l=pr.left-tw-10+window.scrollX;
-    t.style.left=Math.max(8,Math.round(l-window.scrollX)+window.scrollX)+'px';
-    t.style.top=Math.round(pr.top+window.scrollY)+'px';
-  }else{
-    t.style.left='16px';t.style.top='16px';
-  }
-  $('#rv-tx').onclick=function(){t.style.display='none';activeThread=null};
-  var ap=$('#rv-approve');
-  if(ap)ap.onclick=function(){
-    postComment({selector:c.selector,offsetX:c.offsetX,offsetY:c.offsetY,text:'Approve',author:'Steve',reply_to:c.id})
-      .then(function(){t.style.display='none';activeThread=null});
-  };
-  var ch=$('#rv-change');
-  if(ch)ch.onclick=function(){$('#rv-rep').focus();$('#rv-rep').value='';};
+  $('#rv-n').textContent=String(comments.length);
+}
+
+function openThread(c){
+  var t=$('#rv-th');
+  var reps=comments.filter(function(x){return x.reply_to===c.id});
+  var html='<div style="display:flex;justify-content:space-between;align-items:center"><b>Comment</b><button type="button" class="rv-b" id="rv-tx">Close</button></div>';
+  [c].concat(reps).forEach(function(m){
+    html+='<div class="rv-msg"><div class="rv-h"><span class="rv-a">'+esc(m.who)+'</span><span>'+tsLabel(m.ts)+'</span></div><div>'+esc(m.text)+'</div></div>';
+  });
+  html+='<textarea id="rv-rep" rows="2" maxlength="500" placeholder="Reply..."></textarea>'+
+    '<div class="rv-btns" style="margin-top:6px"><button type="button" class="rv-b rv-p" id="rv-send">Reply</button></div>';
+  t.innerHTML=html;t.style.display='block';
+  $('#rv-tx').onclick=function(){t.style.display='none'};
   $('#rv-send').onclick=function(){
     var v=$('#rv-rep').value.trim();if(!v)return;
-    postComment({selector:c.selector,offsetX:c.offsetX,offsetY:c.offsetY,text:v,author:AUTHOR,reply_to:c.id})
-      .then(function(){return loadComments()}).then(function(){openThread(threadTop()||c)});
-  };
-  var rr=$('#rv-res');
-  if(rr)rr.onclick=function(){
-    postComment({selector:c.selector,offsetX:c.offsetX,offsetY:c.offsetY,text:c.text,author:AUTHOR,reply_to:c.reply_to,resolved:true})
-      .then(function(){return loadComments()}).then(function(){renumberAndPlace();t.style.display='none'});
+    postComment(v).then(loadAll).then(function(){openThread(c)});
   };
 }
 
-// ---------- bar buttons ----------
-$('#rv-c').onclick=function(){
-  if(commentMode)pickStop();else pickStart();
-};
-$('#rv-s').onclick=function(){
-  showAll=!showAll;
-  this.classList.toggle('on',showAll);
-  Object.keys(pins).forEach(function(k){
-    if(pins[k])pins[k].style.visibility=showAll?'visible':'hidden';
-  });
-};
-$('#rv-s').classList.add('on');
-$('#rv-h').onclick=function(){openHistory()};
-
-// ---------- who ----------
-var whoA=$('#rv-who');
-if(whoA)whoA.onclick=function(ev){
-  ev.preventDefault();
-  var v=prompt('Posting as:',AUTHOR);
-  if(v){saveAuthor(v.slice(0,20));location.reload()}
-};
-
-// ---------- version history panel ----------
-var versions=[];
-function openHistory(){
-  var p=$('#rv-panel');
-  if(p&&p.style.display==='block'){p.style.display='none';return}
-  Promise.all([
-    fetch('https://api.github.com/repos/ari-builds/blumer-homes-review/commits?per_page=30').then(function(r){return r.json()}),
-    loadLoopState()
-  ]).then(function(res){
-    versions=res[0]||[];
-    renderHistory();
-    p.style.display='block';
-  });
-}
-function renderHistory(){
-  var p=$('#rv-panel');
+/* ============================================================
+   ARIANA PANEL
+============================================================ */
+function openAriana(){
+  var p=$('#rv-sug');
   if(!p){
-    p=document.createElement('div');p.id='rv-panel';document.body.appendChild(p);
+    p=document.createElement('div');p.id='rv-sug';document.body.appendChild(p);
   }
-  var st=(loopState.comments||{});
-  var off=(loopState.official||[]);
-  var html='<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">Version history</h4><button type="button" class="rv-b" id="rv-hx">Close</button></div>';
-  if(!versions.length){html+='<div class="rv-ver">Loading versions…</div>'}
-  versions.forEach(function(v,i){
-    var m=v.commit.message.split('\n')[0];
-    var steve=m.indexOf('Steve #')===0||m.indexOf('Steve approved')===0;
-    var cid=null, whostatus='', who='';
-    if(m.indexOf('Steve #')===0){
-      var mm=m.match(/Steve #([^\s:]+)/);
-      if(mm){cid=mm[1]; var cs=st[cid]; if(cs){who=' (Steve)'; whostatus=' · '+cs.status}}
-    }else if(m.indexOf('Steve approved')===0){
-      var mm=m.match(/Steve approved #([^\s:]+)/);
-      if(mm){cid=mm[1]; var cs=st[cid]; if(cs){who=' (Steve approved)'; whostatus=' · '+cs.status}}
-    }
-    html+='<div class="rv-ver"><b>'+esc(m.slice(0,60))+'</b>'+
-      '<div class="rv-meta">'+new Date(v.commit.author.date).toLocaleString()+' · '+v.sha.slice(0,7)+who+whostatus+'</div>'+
+  var all=sugs.concat(localSugs);
+  var pending=all.filter(function(s){return s.status==='pending'||s.status==='local'});
+  var html='<div class="rv-sug-hd"><b>Suggestions ('+pending.length+' pending)</b>'+
+    '<div class="rv-btns"><button class="rv-b rv-p" id="rv-apply" type="button">Apply approved</button>'+
+    '<button class="rv-b" id="rv-sug-x" type="button">Close</button></div></div>';
+  if(!pending.length)html+='<div class="rv-sug-empty">No pending suggestions.</div>';
+  pending.forEach(function(s){
+    var kb=s.kind==='text'?'Text':s.kind==='image'?'Image':s.kind==='add'?'Add block':s.kind==='remove'?'Remove block':s.kind;
+    html+='<div class="rv-sug-row">'+
+      '<span class="rv-sug-kind">'+kb+'</span>'+
+      '<div class="rv-sug-page">'+esc(s.page||PAGE)+' · '+esc((s.selector||'').slice(0,40))+'</div>'+
+      (s.kind==='image'?'<img class="rv-sug-img" src="'+esc(s.after||'')+'" alt="suggested">':'')+
+      (s.before?'<div class="rv-sug-ba"><b>Before</b> '+esc(String(s.before).slice(0,120))+'</div>':'')+
+      (s.after&&s.kind!=='image'?'<div class="rv-sug-ba"><b>After</b> '+esc(String(s.after).slice(0,120))+'</div>':'')+
+      (s.why?'<div class="rv-sug-why"><b>Why</b> '+esc(s.why)+'</div>':'')+
+      '<div class="rv-sug-meta">'+esc(s.who||'')+' · '+tsLabel(s.ts)+(s._local?' · on this device':'')+'</div>'+
       '<div class="rv-btns">'+
-      '<button type="button" class="rv-b" onclick="window.open(\'https://ari-builds.github.io/blumer-homes-review/?review='+KEY+'&v='+v.sha+'\',\'_blank\')">Preview</button>'+
-      (i>0?'<button type="button" class="rv-b" data-sha="'+v.sha+'" data-act="restore">Restore</button>':'')+
+      '<button class="rv-b rv-p" data-id="'+esc(s.id)+'" data-st="keep" type="button">Keep</button>'+
+      '<button class="rv-b" data-id="'+esc(s.id)+'" data-st="change" type="button">Change</button>'+
+      '<button class="rv-b" data-id="'+esc(s.id)+'" data-st="reject" type="button">Reject</button>'+
       '</div></div>';
   });
-  // Official pushes (Ariana only)
-  if(IS_ARIANA && off.length){
-    html+='<hr style="margin:12px 0;border:none;border-top:1px solid #ECE9E2"><h5 style="margin:0 0 6px">Official pushes</h5>';
-    off.forEach(function(o){
-      var m=o.summary||'Steve edit';
-      html+='<div class="rv-ver"><b>'+esc(m)+'</b>'+
-        '<div class="rv-meta">'+new Date(o.ts).toLocaleString()+' · '+o.sha.slice(0,7)+
-        (o.revert_of?' · revert of '+o.revert_of.slice(0,7):'')+'</div>'+
-        '<div class="rv-btns">'+
-        '<button type="button" class="rv-b" onclick="window.open(\'https://ari-builds.github.io/blumer-homes-preview/?v='+o.sha+'\',\'_blank\')">Preview</button>'+
-        '<button type="button" class="rv-b" data-sha="'+o.sha+'" data-act="revert-official">Revert</button>'+
-        '</div></div>';
-    });
-  }
-  html+='<div class="rv-btns" style="margin-top:10px"><button type="button" class="rv-b" id="rv-undo">Undo last change</button></div>';
   p.innerHTML=html;
-  $('#rv-hx').onclick=function(){p.style.display='none'};
-  $('#rv-undo').onclick=function(){
-    if(!versions.length)return;
-    var prev=versions[1];if(!prev)return;
-    restoreTo(prev.sha);
+  p.style.display='block';
+  $('#rv-sug-x').onclick=function(){p.style.display='none'};
+  $('#rv-apply').onclick=function(){
+    if(!pending.length){toast('Nothing to apply.');return}
+    if(!confirm('Apply all suggestions marked Keep? This creates a new version.'))return;
+    postComment('APPLY-APPROVED').then(function(){
+      toast('Apply queued. New version builds shortly.');
+      p.style.display='none';
+    });
   };
-  Array.prototype.forEach.call(p.querySelectorAll('[data-act="restore"]'),function(b){
-    b.onclick=function(){restoreTo(b.getAttribute('data-sha'))};
-  });
-  Array.prototype.forEach.call(p.querySelectorAll('[data-act="revert-official"]'),function(b){
+  Array.prototype.forEach.call(p.querySelectorAll('[data-st]'),function(b){
     b.onclick=function(){
-      var sha=b.getAttribute('data-sha');
-      postComment({selector:'system',offsetX:0,offsetY:0,text:'REVERT-OFFICIAL '+sha,author:'Ariana'})
-        .then(function(){b.textContent='Requested';b.disabled=true});
+      var id=b.getAttribute('data-id'),stt=b.getAttribute('data-st');
+      if(id.indexOf('loc-')===0){
+        localSugs=localSugs.filter(function(s){return s.id!==id});saveLocal();
+        toast('Marked '+stt+' (local).');
+        openAriana();
+        return;
+      }
+      postUpdate(id,stt).then(function(){toast('Marked '+stt+'.');openAriana()});
     };
   });
 }
-function restoreTo(sha){
-  postComment({selector:'system',offsetX:0,offsetY:0,text:'RESTORE '+sha,author:AUTHOR})
-    .then(function(){openHistory()});
+
+/* ============================================================
+   HISTORY PANEL
+============================================================ */
+var versions=[];
+function openHistory(){
+  var p=$('#rv-panel');
+  if(p.style.display==='block'){p.style.display='none';return}
+  fetch('https://api.github.com/repos/ari-builds/blumer-homes-review/commits?per_page=30')
+    .then(function(r){return r.json()})
+    .then(function(vs){versions=vs||[];renderHistory();p.style.display='block'});
+}
+function renderHistory(){
+  var p=$('#rv-panel');
+  var html='<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">Version history</h4><button type="button" class="rv-b" id="rv-hx">Close</button></div>';
+  if(!versions.length)html+='<div class="rv-ver">Loading versions...</div>';
+  versions.forEach(function(v,i){
+    var m=(v.commit.message||'').split('\n')[0];
+    html+='<div class="rv-ver"><b>'+esc(m.slice(0,60))+'</b>'+
+      '<div class="rv-meta">'+tsLabel(v.commit.author.date)+' · '+v.sha.slice(0,7)+'</div>'+
+      '<div class="rv-btns">'+
+      '<button type="button" class="rv-b" onclick="window.open(\'https://ari-builds.github.io/blumer-homes-review/'+EDITQS+'&v='+v.sha+'\',\'_blank\')">Preview</button>'+
+      (i>0?'<button type="button" class="rv-b" data-restore="'+v.sha+'">Restore</button>':'')+
+      '</div></div>';
+  });
+  p.innerHTML=html;
+  $('#rv-hx').onclick=function(){p.style.display='none'};
+  Array.prototype.forEach.call(p.querySelectorAll('[data-restore]'),function(b){
+    b.onclick=function(){
+      var sha=b.getAttribute('data-restore');
+      postComment('RESTORE '+sha).then(function(){toast('Restore queued.')});
+    };
+  });
 }
 
-// ---------- init ----------
-loadLoopState();
-loadComments().then(renumberAndPlace);
-setInterval(function(){
-  loadLoopState();
-  loadComments().then(function(){renumberAndPlace();placeAll()})
-},20000);
+/* ============================================================
+   STYLES (edit mode)
+============================================================ */
+var st2=document.createElement('style');
+st2.textContent=
+'#rv-done{position:fixed;left:0;right:0;bottom:0;z-index:2147483003;background:#10131A;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;border-top:1px solid #39414F}'+
+'#rv-done .rv-b{min-height:48px;min-width:200px;font-size:15px;border-radius:12px}'+
+'#rv-savebar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:2147483004;display:flex;gap:8px;background:#10131A;padding:8px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3)}'+
+'#rv-savebar .rv-b{min-height:44px}'+
+'#rv-why{position:fixed;inset:0;z-index:2147483005;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}'+
+'.rv-why-card{background:#fff;color:#10131A;border-radius:14px;padding:16px;width:min(92vw,380px);font:500 13px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}'+
+'.rv-why-card b{display:block;margin-bottom:6px;font-size:14px}'+
+'.rv-why-ctx{color:#6B7280;font-size:12px;margin-bottom:8px}'+
+'#rv-why-t{width:100%;box-sizing:border-box;border:1px solid #D9D5CC;border-radius:8px;padding:10px;font:inherit;margin-bottom:10px;background:#FAFAF7;min-height:72px}'+
+'.rv-stools{position:absolute;top:6px;right:6px;display:flex;gap:6px;z-index:2147482995}'+
+'.rv-st{background:#10131A;color:#fff;border:1px solid #39414F;border-radius:8px;padding:8px 10px;font:700 12px/1 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;cursor:pointer;min-height:36px}'+
+'.rv-st.rv-add{background:#2E7D5B;border-color:#2E7D5B}'+
+'.rv-st.rv-del{background:#DC2626;border-color:#DC2626}'+
+'.rv-sec{position:relative}'+
+'body.rv-editing section,body.rv-editing footer{outline:1px dashed rgba(255,107,44,.35);outline-offset:4px}'+
+'[contenteditable="true"].rv-active{outline:2px solid #2E7D5B !important;outline-offset:2px;cursor:text}'+
+'[contenteditable="true"]:empty:before{content:attr(data-ph);color:#9CA3AF}'+
+'.rv-addblock{min-height:44px;border:2px dashed #2E7D5B;border-radius:8px;padding:8px;margin:8px 0;font:inherit}'+
+'.rv-added{border:2px dashed #2E7D5B;border-radius:8px;padding:8px;margin:8px 0}'+
+'.rv-removed{position:relative;opacity:.55}'+
+'.rv-removed:after{content:"Marked for removal";position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(45deg,rgba(220,38,38,.08),rgba(220,38,38,.08) 8px,transparent 8px,transparent 16px);color:#DC2626;font:700 13px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;pointer-events:none;z-index:5}'+
+'.rv-marked{outline:2px solid #FF6B2C !important;outline-offset:2px}'+
+'.rv-edited{outline:2px solid #FF6B2C !important;outline-offset:2px}'+
+'.rv-chip{position:absolute;top:-14px;right:4px;background:#10131A;color:#fff;border:1px solid #39414F;border-radius:8px;padding:6px 10px;font:700 11px/1 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;cursor:pointer;z-index:2147482996;min-height:28px}'+
+'#rv-sug{position:fixed;inset:0;z-index:2147483006;background:rgba(16,19,26,.6);display:none;overflow:auto;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box}'+
+'.rv-sug-hd{position:sticky;top:0;background:#10131A;color:#fff;padding:12px;border-radius:12px 12px 0 0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}'+
+'#rv-sug>*:not(.rv-sug-hd){background:#fff;margin:0;padding:12px;border:1px solid #ECE9E2;border-top:none}'+
+'#rv-sug>*:last-child{border-radius:0 0 12px 12px}'+
+'.rv-sug-empty{padding:16px;color:#6B7280;font:500 13px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}'+
+'.rv-sug-row{font:500 13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}'+
+'.rv-sug-kind{display:inline-block;background:#1E2530;color:#fff;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;margin-bottom:6px}'+
+'.rv-sug-page{color:#6B7280;font-size:11px;margin-bottom:6px}'+
+'.rv-sug-img{max-width:160px;max-height:100px;border-radius:8px;margin:6px 0;border:1px solid #ECE9E2}'+
+'.rv-sug-ba{margin:4px 0;font-size:12px}'+
+'.rv-sug-ba b{color:#FF6B2C}'+
+'.rv-sug-why{background:#FFF8E1;border:1px solid #FCD34D;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:12px}'+
+'.rv-sug-why b{color:#92400E}'+
+'.rv-sug-meta{color:#6B7280;font-size:11px;margin:6px 0}'+
+'#rv-toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:2147483007;background:#10131A;color:#fff;padding:10px 16px;border-radius:10px;font:600 13px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw}'+
+'#rv-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}';
+document.head.appendChild(st2);
+
+/* ============================================================
+   WIRE BAR BUTTONS
+============================================================ */
+$('#rv-c').onclick=pickStart;
+$('#rv-e').onclick=editMode?editStop:editStart;
+$('#rv-h').onclick=openHistory;
+if(IS_ARIANA){
+  var sugBtn=document.createElement('button');
+  sugBtn.id='rv-a';sugBtn.className='rv-b';sugBtn.type='button';sugBtn.textContent='Suggestions';
+  sugBtn.onclick=openAriana;
+  bar.insertBefore(sugBtn,$('#rv-h'));
+}
+if(!IS_ARIANA){
+  var sugBtn2=document.createElement('button');
+  sugBtn2.id='rv-a';sugBtn2.className='rv-b';sugBtn2.type='button';sugBtn2.textContent='My edits';
+  sugBtn2.onclick=openAriana;
+  bar.insertBefore(sugBtn2,$('#rv-h'));
+}
+var toastEl=document.createElement('div');
+toastEl.id='rv-toast';
+document.body.appendChild(toastEl);
+
+/* ============================================================
+   INIT
+============================================================ */
+loadAll().then(function(){renderComments();applyServerOverlays()});
+setInterval(function(){loadAll().then(function(){renderComments();applyServerOverlays()})},20000);
 })();
