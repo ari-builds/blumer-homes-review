@@ -297,6 +297,8 @@ function askWhy(title,context,onOk){
   ta.focus();
   ok.onclick=function(){var v=ta.value.trim();if(!v)return;w.remove();onOk(v)};
   $('#rv-why-no').onclick=function(){w.remove()};
+  // Close on backdrop click
+  w.addEventListener('click',function(ev){if(ev.target===w)w.remove()});
 }
 
 /* ============================================================
@@ -647,11 +649,11 @@ function renderHistory(){
 ============================================================ */
 var st2=document.createElement('style');
 st2.textContent=
-'#rv-done{position:fixed;left:0;right:0;bottom:0;z-index:2147483003;background:#10131A;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;border-top:1px solid #39414F}'+
+'#rv-done{position:fixed;left:0;right:0;bottom:0;z-index:2147483006;background:#10131A;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;border-top:1px solid #39414F}'+
 '#rv-done .rv-b{min-height:48px;min-width:200px;font-size:15px;border-radius:12px}'+
-'#rv-savebar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:2147483004;display:flex;gap:8px;background:#10131A;padding:8px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3)}'+
+'#rv-savebar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:2147483005;display:flex;gap:8px;background:#10131A;padding:8px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3)}'+
 '#rv-savebar .rv-b{min-height:44px}'+
-'#rv-why{position:fixed;inset:0;z-index:2147483005;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}'+
+'#rv-why{position:fixed;inset:0;z-index:2147483004;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}'+
 '.rv-why-card{background:#fff;color:#10131A;border-radius:14px;padding:16px;width:min(92vw,380px);font:500 13px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}'+
 '.rv-why-card b{display:block;margin-bottom:6px;font-size:14px}'+
 '.rv-why-ctx{color:#6B7280;font-size:12px;margin-bottom:8px}'+
