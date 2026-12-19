@@ -181,7 +181,7 @@ function sanitizeHTML(html){
 function setEdited(el,html){el.innerHTML=sanitizeHTML(html)}
 
 /* ---------- find editable text block ---------- */
-var UISEL='#rv-bar,#rv-box,#rv-th,#rv-panel,#rv-sug,#rv-why,#rv-done,.rv-stools,.rv-chip,.rv-pin,#rv-toast,.rv-cnt';
+var UISEL='#rv-savebar,.rv-addblock,#rv-bar,#rv-box,#rv-th,#rv-panel,#rv-sug,#rv-why,#rv-done,.rv-stools,.rv-chip,.rv-pin,#rv-toast,.rv-cnt';
 function textBlock(t){
   var el=t;
   while(el&&el!==document.body){
