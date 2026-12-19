@@ -1,13 +1,20 @@
 /* Blumer Homes — steveedit review mode.
    Activates ONLY with ?review=<key>. Normal visitors see nothing.
-   Easy edits: click any text block to edit in place (plain text only);
+   Easy edits: click any text block to edit in place (inline markup preserved
+   via a sanitized allowlist: strong, em, b, i, a[href], br);
    click any image to replace (client-side WebP compress <400KB, aspect kept, never crops).
    Every edit saves as a SUGGESTION (before/after, page, selector, who, timestamp)
    shown with a highlight + Undo. Nothing is applied directly.
+   Selectors anchor to stable data-rv-id="<page>-<n>" attributes committed into the
+   HTML (cssPath is only a fallback).
    Bigger edits: "Add text block below" / "Remove this block" per section —
    saved as suggestions (dashed outline = add, strike-through = remove).
    Risky edits (prices, $, %, legal/terms, stats/years, deletion) require "Why?".
-   Ariana side: ?review=<key>&me=ariana — Keep/Change/Reject + Apply approved.
+   Ariana side: ?review=<key>&me=<adminkey> — Keep/Change/Reject + Apply approved
+   (adminKey is sent with privileged calls; the server enforces REVIEW_ADMIN_KEY).
+   If the server can't be reached, suggestions queue in localStorage and retry
+   on every page load and every 60s. We never say "sent" unless the server
+   returned ok.
    Mobile first: one-thumb, big targets, sticky Done bar clears the home bar. No emojis.
 */
 (function(){
@@ -18,52 +25,85 @@ var QS=new URLSearchParams(location.search);
 var KEY=QS.get('review');
 if(!KEY)return;                                  // silent for normal visitors
 var SITE='blumer-homes-review';
-var IS_ARIANA=QS.get('me')==='ariana';
+var ADMINKEY=QS.get('me')||'';                   // ?me=<adminkey> = Ariana/admin
+var IS_ADMIN=!!ADMINKEY;
 var PAGE=(location.pathname.split('/').pop()||'index.html').replace(/\.html$/,'')||'index';
-var EDITQS='?review='+encodeURIComponent(KEY)+(IS_ARIANA?'&me=ariana':'');
+var EDITQS='?review='+encodeURIComponent(KEY)+(IS_ADMIN?'&me='+encodeURIComponent(ADMINKEY):'');
 
 /* ---------- state ---------- */
-var me=localStorage.getItem('rv-who')||(IS_ARIANA?'Ariana':'Steve');
+var me=localStorage.getItem('rv-who')||(IS_ADMIN?'Ariana':'Steve');
 var editMode=false;
 var picking=false;          // waiting for element tap
 var pickKind=null;          // 'text' | 'image'
 var activeEl=null;          // element being edited
-var origState=null;         // {text|src} before editing
+var origState=null;         // {text|html|src} before editing
 var overlays={};            // id -> {el,kind,orig,chip}
 var sugs=[];                // server suggestions
-var localSugs=[];           // unsent (function not deployed yet)
+var localSugs=[];           // unsent (queued in localStorage, retried)
 var comments=[];            // comment threads (pins)
 var editingBlock=false;
 var addBlockEl=null;
+var sentCount=0;            // suggestions the server accepted this session
 
 /* ---------- utils ---------- */
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function nowISO(){return new Date().toISOString()}
 function tsLabel(iso){try{return new Date(iso).toLocaleString()}catch(e){return iso}}
-function toast(msg){var t=$('#rv-toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2600)}
+function toast(msg){var t=$('#rv-toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},3200)}
 
-/* ---------- storage fallback (if insight fn not deployed) ---------- */
+/* ---------- storage fallback (server unreachable) ---------- */
 try{localSugs=JSON.parse(localStorage.getItem('rv-local-sugs')||'[]')}catch(e){localSugs=[]}
 function saveLocal(){try{localStorage.setItem('rv-local-sugs',JSON.stringify(localSugs))}catch(e){}}
 
-/* ---------- API ---------- */
-function apiGet(action){return fetch(API+'?action='+action+'&site='+SITE+'&key='+encodeURIComponent(KEY)).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+/* ---------- API (site & key always in the query string) ---------- */
+function qsk(){return 'site='+encodeURIComponent(SITE)+'&key='+encodeURIComponent(KEY)}
+function apiGet(action){return fetch(API+'?action='+action+'&'+qsk()).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+function postJSON(action,obj){
+  return fetch(API+'?action='+action+'&'+qsk(),{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(obj)})
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});
+}
 function postSuggestion(s){
-  var ev={site:SITE,key:KEY,page:PAGE,selector:s.selector||'',kind:s.kind||'text',
-    before:s.before||'',after:s.after||'',who:me,ts:nowISO(),why:s.why||'',
-    image:s.image||null,risky:!!s.risky,status:'pending'};
-  return fetch(API+'?action=suggest',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(ev)})
-    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
-    .catch(function(){ev._local=true;ev.id='loc-'+Date.now().toString(36);localSugs.push(ev);saveLocal();return{local:true}});
+  var ev={page:PAGE,selector:s.selector||'',type:s.type||s.kind||'text',
+    before:s.before||'',after:s.after||'',author:me,why:s.why||'',
+    imageBase64:s.imageBase64||s.image||null,risky:!!s.risky,rvid:s.rvid||''};
+  return postJSON('suggest',ev)
+    .then(function(j){sentCount++;return {ok:true,id:(j&&j.suggestion&&j.suggestion.id)||j.id||('srv-'+Date.now().toString(36))}})
+    .catch(function(){queueLocal(ev);return {local:true,id:ev.id}});
 }
-function postUpdate(id,status,note){
-  return fetch(API+'?action=suggest-update',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({id:id,status:status,note:note||'',who:me})})
-    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});
+function queueLocal(ev){
+  ev._local=true;ev.id=ev.id||('loc-'+Date.now().toString(36));
+  if(localSugs.indexOf(ev)===-1){localSugs.push(ev);saveLocal()}
 }
-function postComment(text){
-  return fetch(API+'?action=comment',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({site:SITE,key:KEY,page:PAGE,who:me,text:text,ts:nowISO()})})
-    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});
+/* retry queued suggestions: every page load + every 60s */
+function retryLocal(){
+  if(!localSugs.length)return Promise.resolve();
+  var still=[];
+  var chain=Promise.resolve();
+  localSugs.forEach(function(ev){
+    chain=chain.then(function(){
+      var copy={};for(var k in ev){if(k==='_local'||k==='id')continue;copy[k]=ev[k]}
+      return postJSON('suggest',copy)
+        .then(function(j){sentCount++;var nid=(j&&j.suggestion&&j.suggestion.id)||ev.id;remapOverlay(ev.id,nid)})
+        .catch(function(){still.push(ev)});
+    });
+  });
+  return chain.then(function(){if(still.length!==localSugs.length){localSugs=still;saveLocal()}});
+}
+function remapOverlay(oldId,newId){
+  if(oldId===newId||!overlays[oldId])return;
+  overlays[newId]=overlays[oldId];delete overlays[oldId];
+  overlays[newId].chip.setAttribute('data-sug-id',newId);
+}
+function postUpdate(id,status){
+  var body={id:id,status:status,author:me};
+  if(ADMINKEY)body.adminKey=ADMINKEY;
+  return postJSON('suggest-update',body);
+}
+function postComment(text,sel){
+  var body={page:PAGE,selector:sel||'system',author:me,text:text,ts:nowISO()};
+  if(ADMINKEY&&(text==='APPLY-APPROVED'||text.indexOf('RESTORE ')===0))body.adminKey=ADMINKEY;
+  return postJSON('comment',body);
 }
 function loadAll(){
   return apiGet('suggestions').then(function(j){sugs=(j&&j.suggestions)||[]}).catch(function(){sugs=[]})
@@ -74,7 +114,13 @@ function loadAll(){
 var RISKY=/\$|price|pricing|cost|fee|fees|deposit|refund|guarantee|warrant|legal|terms|contract|insurance|permit|\d+\s?%|\b(19|20)\d{2}\b|\b\d+\s?(years|yrs)\b/i;
 function risky(t){return RISKY.test(t||'')}
 
-/* ---------- selector helpers ---------- */
+/* ---------- selector helpers (data-rv-id first, cssPath fallback) ---------- */
+function rvSelector(el){
+  if(!el||el===document.body)return null;
+  if(el.getAttribute){var id=el.getAttribute('data-rv-id');if(id)return '[data-rv-id="'+id+'"]'}
+  var p=el.parentElement?rvSelector(el.parentElement):null;
+  return p||cssPath(el);
+}
 function cssPath(el){
   if(!el||el===document.body)return'body';
   var parts=[];
@@ -89,9 +135,36 @@ function cssPath(el){
   return parts.join('>');
 }
 function resolveSel(sel){
-  if(!sel||sel==='system')return null;
+  if(!sel||sel==='system'||sel==='body')return sel==='body'?document.body:null;
   try{var el=document.querySelector(sel);return el||null}catch(e){return null}
 }
+
+/* ---------- inline-markup editing (sanitized allowlist) ---------- */
+var INLINE_OK=/^(STRONG|EM|B|I|A|BR|SPAN)$/;
+function hasInlineMarkup(el){
+  return !!(el&&el.children&&el.children.length&&Array.prototype.some.call(el.children,function(c){return INLINE_OK.test(c.tagName)}));
+}
+function sanitizeHTML(html){
+  var t=document.createElement('template');t.innerHTML=String(html==null?'':html);
+  (function walk(node){
+    Array.prototype.slice.call(node.childNodes).forEach(function(n){
+      if(n.nodeType===8){node.removeChild(n);return}           // strip comments
+      if(n.nodeType!==1)return;                                 // keep text
+      if(!INLINE_OK.test(n.tagName)){                           // unwrap disallowed tags
+        while(n.firstChild)node.insertBefore(n.firstChild,n);
+        node.removeChild(n);return;
+      }
+      Array.prototype.slice.call(n.attributes).forEach(function(a){n.removeAttribute(a.name)});
+      if(n.tagName==='A'){
+        var href=n.getAttribute('href')||'';
+        if(/^(https?:|mailto:|sms:|tel:|#|\/)/i.test(href)&&!/\sjavascript:/i.test(href))n.setAttribute('href',href);
+      }
+      walk(n);
+    });
+  })(t.content);
+  return t.innerHTML;
+}
+function setEdited(el,html){el.innerHTML=sanitizeHTML(html)}
 
 /* ---------- find editable text block ---------- */
 var UISEL='#rv-bar,#rv-box,#rv-th,#rv-panel,#rv-sug,#rv-why,#rv-done,.rv-stools,.rv-chip,.rv-pin,#rv-toast,.rv-cnt';
@@ -205,7 +278,9 @@ function editStop(){
   $('#rv-c').style.display='';$('#rv-s').style.display='';$('#rv-h').style.display='';
   var d=$('#rv-done');if(d)d.remove();
   removeSectionTools();
-  toast('Suggestions sent for approval.');
+  if(localSugs.length)toast('Not sent yet, saved on this device. Will retry.');
+  else if(sentCount)toast('Suggestions sent for approval.');
+  else toast('No changes saved.');
 }
 
 /* ============================================================
@@ -237,7 +312,7 @@ function startAdd(sec){
   var wrap=sec.querySelector('.wrap')||sec;
   wrap.appendChild(p);
   p.focus();
-  addBlockEl={el:p,sec:sec,sel:cssPath(sec)};
+  addBlockEl={el:p,sec:sec,sel:rvSelector(sec)};
   showSaveBar('Save new block',function(){
     var txt=p.textContent.trim();
     if(!txt){toast('Type the text first.');return}
@@ -255,7 +330,7 @@ function startAdd(sec){
 function startRemove(sec){
   var label=(sec.querySelector('h1,h2,h3,h4')||sec).textContent.trim().slice(0,80);
   askWhy('Remove this section?',label,function(why){
-    var rec={selector:cssPath(sec),kind:'remove',before:label,after:'',risky:true,why:why};
+    var rec={selector:rvSelector(sec),kind:'remove',before:label,after:'',risky:true,why:why};
     submitSuggestion(rec,function(id){
       sec.classList.add('rv-removed');
       attachChip(sec,id,'remove',{});
@@ -318,17 +393,24 @@ document.addEventListener('click',function(ev){
 function startTextEdit(el){
   editingBlock=true;
   activeEl=el;
-  origState={text:el.textContent};
+  var inline=hasInlineMarkup(el);
+  origState=inline?{html:el.innerHTML}:{text:el.textContent};
   el.setAttribute('contenteditable','true');
   el.classList.add('rv-active');
   el.addEventListener('paste',plainPaste);
   el.focus();
   showSaveBar('Save change',function(){
-    var after=el.textContent.trim();
-    var before=origState.text.trim();
-    if(after===before){cancelTextEdit();return}
-    var riskyNow=risky(before)||risky(after);
-    finishTextEdit(after,before,riskyNow);
+    if(inline){
+      var after=el.innerHTML.trim(),before=origState.html.trim();
+      if(after===before){cancelTextEdit();return}
+      var riskyNow=risky(el.textContent)||risky(origState.text||'');
+      finishTextEdit(after,before,riskyNow,true);
+    }else{
+      var afterT=el.textContent.trim(),beforeT=origState.text.trim();
+      if(afterT===beforeT){cancelTextEdit();return}
+      var riskyNowT=risky(beforeT)||risky(afterT);
+      finishTextEdit(afterT,beforeT,riskyNowT,false);
+    }
   },cancelTextEdit);
 }
 function cancelTextEdit(){
@@ -336,34 +418,32 @@ function cancelTextEdit(){
     activeEl.removeAttribute('contenteditable');
     activeEl.classList.remove('rv-active');
     activeEl.removeEventListener('paste',plainPaste);
-    if(origState)activeEl.textContent=origState.text;
+    if(origState){if(origState.html!=null)activeEl.innerHTML=origState.html;else activeEl.textContent=origState.text}
   }
   activeEl=null;origState=null;editingBlock=false;
   hideSaveBar();
 }
-function finishTextEdit(after,before,isRisky){
-  var el=activeEl,sel=cssPath(el);
+function finishTextEdit(after,before,isRisky,wasInline){
+  var el=activeEl,sel=rvSelector(el);
   el.removeAttribute('contenteditable');
   el.classList.remove('rv-active');
   el.removeEventListener('paste',plainPaste);
   activeEl=null;origState=null;editingBlock=false;
   hideSaveBar();
-  var rec={selector:sel,kind:'text',before:before,after:after,risky:isRisky};
+  var rec={selector:sel,kind:'text',before:before,after:after,risky:isRisky,inline:!!wasInline};
+  var apply=function(){
+    if(wasInline)setEdited(el,after);else el.textContent=after;
+    el.classList.add('rv-edited');
+    attachChip(el,idOf,'text',wasInline?{html:before}:{text:before});
+  };
+  var idOf='';
   if(isRisky){
-    askWhy('This edit looks risky',before.slice(0,80),function(why){
+    askWhy('This edit looks risky',String(before).slice(0,80),function(why){
       rec.why=why;
-      submitSuggestion(rec,function(id){
-        el.textContent=after;
-        el.classList.add('rv-edited');
-        attachChip(el,id,'text',{text:before});
-      });
+      submitSuggestion(rec,function(id){idOf=id;apply()});
     });
   }else{
-    submitSuggestion(rec,function(id){
-      el.textContent=after;
-      el.classList.add('rv-edited');
-      attachChip(el,id,'text',{text:before});
-    });
+    submitSuggestion(rec,function(id){idOf=id;apply()});
   }
 }
 function plainPaste(e){
@@ -376,7 +456,7 @@ function plainPaste(e){
    IMAGE EDIT (WebP <400KB, aspect kept, never crops)
 ============================================================ */
 function openImageEdit(img){
-  var sel=cssPath(img),origSrc=img.getAttribute('src')||'';
+  var sel=rvSelector(img),origSrc=img.getAttribute('src')||'';
   var inp=document.createElement('input');
   inp.type='file';inp.accept='image/*';
   inp.onchange=function(){
@@ -421,9 +501,13 @@ function compress(file,cb){
 function submitSuggestion(rec,cb){
   rec.page=PAGE;
   postSuggestion(rec).then(function(res){
-    var id=(res&&res.id)||('loc-'+Date.now().toString(36));
+    if(res&&res.local){
+      toast('Not sent yet, saved on this device. Will retry.');
+      if(cb)cb(res.id);
+      return;
+    }
     toast('Saved as suggestion. Waiting for Ariana.');
-    if(cb)cb(id);
+    if(cb)cb(res.id);
   });
 }
 
@@ -436,6 +520,7 @@ function attachChip(el,id,kind,orig){
   chip.type='button';
   chip.className='rv-chip';
   chip.textContent='Undo';
+  chip.setAttribute('data-sug-id',id);
   chip.onclick=function(ev){
     ev.stopPropagation();
     undoSug(id,el,kind,orig,chip);
@@ -445,7 +530,7 @@ function attachChip(el,id,kind,orig){
   overlays[id]={el:el,kind:kind,orig:orig,chip:chip};
 }
 function undoSug(id,el,kind,orig,chip){
-  if(kind==='text')el.textContent=orig.text;
+  if(kind==='text'){if(orig&&orig.html!=null)el.innerHTML=sanitizeHTML(orig.html);else el.textContent=(orig&&orig.text)||''}
   if(kind==='image')el.src=orig.src;
   if(kind==='add')el.remove();
   if(kind==='remove')el.classList.remove('rv-removed');
@@ -463,15 +548,19 @@ function undoSug(id,el,kind,orig,chip){
 /* re-apply pending suggestions after reload */
 function applyServerOverlays(){
   sugs.forEach(function(s){
+    var kind=s.type||s.kind;
     if(s.status!=='pending')return;
     if(s.page!==PAGE)return;
     if(overlays[s.id])return;
     var el=resolveSel(s.selector);
     if(!el)return;
-    if(s.kind==='text'&&s.after){el.textContent=s.after;el.classList.add('rv-edited');attachChip(el,s.id,'text',{text:s.before||el.textContent})}
-    else if(s.kind==='image'&&s.after){el.src=s.after;attachChip(el,s.id,'image',{src:s.before||el.src})}
-    else if(s.kind==='add'){el.classList.add('rv-added');attachChip(el,s.id,'add',{})}
-    else if(s.kind==='remove'){el.classList.add('rv-removed');attachChip(el,s.id,'remove',{})}
+    if(kind==='text'&&s.after){
+      if(hasInlineMarkup(el))setEdited(el,s.after);else el.textContent=s.after;
+      el.classList.add('rv-edited');attachChip(el,s.id,'text',{text:s.before||el.textContent});
+    }
+    else if(kind==='image'&&s.after){el.src=s.after;attachChip(el,s.id,'image',{src:s.before||el.src})}
+    else if(kind==='add'){el.classList.add('rv-added');attachChip(el,s.id,'add',{})}
+    else if(kind==='remove'){el.classList.add('rv-removed');attachChip(el,s.id,'remove',{})}
   });
 }
 
@@ -479,10 +568,6 @@ function applyServerOverlays(){
    COMMENT MODE (pins + threads, unchanged behaviour)
 ============================================================ */
 var commentMode=false;
-function pickStart(){commentMode=true;document.body.classList.add('rv-picking');$('#rv-c').classList.add('on');
-  var cw=document.querySelector('.cw');if(cw)cw.style.display='none';}
-function pickStop(){commentMode=false;document.body.classList.remove('rv-picking');$('#rv-c').classList.remove('on');
-  var cw=document.querySelector('.cw');if(cw)cw.style.display='';}
 
 var selPin=null;
 document.addEventListener('click',function(ev){
@@ -502,6 +587,7 @@ function openBox(target){
   if(left+330>window.scrollX+window.innerWidth-8)left=window.scrollX+window.innerWidth-338;
   bxa.style.left=Math.max(8,left)+'px';
   bxa.style.top=Math.max(window.scrollY+8,r.top+window.scrollY-10)+'px';
+  var sel=rvSelector(target)||cssPath(target)||'body';
   var before=target.tagName==='IMG'?(target.getAttribute('alt')||''):(target.textContent||'').trim().slice(0,200);
   bxa.innerHTML='<div class="rv-bx-in">'+
     '<b>Comment</b>'+
@@ -512,7 +598,7 @@ function openBox(target){
   $('#rv-tx').focus();
   $('#rv-ok').onclick=function(){
     var txt=$('#rv-tx').value.trim();if(!txt)return;
-    postComment(txt).then(function(){
+    postComment(txt,sel).then(function(){
       bxa.style.display='none';
       return loadAll();
     }).then(renderComments);
@@ -543,7 +629,7 @@ function openThread(c){
   var reps=comments.filter(function(x){return x.reply_to===c.id});
   var html='<div style="display:flex;justify-content:space-between;align-items:center"><b>Comment</b><button type="button" class="rv-b" id="rv-tx">Close</button></div>';
   [c].concat(reps).forEach(function(m){
-    html+='<div class="rv-msg"><div class="rv-h"><span class="rv-a">'+esc(m.who)+'</span><span>'+tsLabel(m.ts)+'</span></div><div>'+esc(m.text)+'</div></div>';
+    html+='<div class="rv-msg"><div class="rv-h"><span class="rv-a">'+esc(m.author||m.who||'')+'</span><span>'+tsLabel(m.ts)+'</span></div><div>'+esc(m.text)+'</div></div>';
   });
   html+='<textarea id="rv-rep" rows="2" maxlength="500" placeholder="Reply..."></textarea>'+
     '<div class="rv-btns" style="margin-top:6px"><button type="button" class="rv-b rv-p" id="rv-send">Reply</button></div>';
@@ -551,12 +637,12 @@ function openThread(c){
   $('#rv-tx').onclick=function(){t.style.display='none'};
   $('#rv-send').onclick=function(){
     var v=$('#rv-rep').value.trim();if(!v)return;
-    postComment(v).then(loadAll).then(function(){openThread(c)});
+    postComment(v,c.selector||'system').then(loadAll).then(function(){openThread(c)});
   };
 }
 
 /* ============================================================
-   ARIANA PANEL
+   ARIANA PANEL (keep/change/reject need the admin key)
 ============================================================ */
 function openAriana(){
   var p=$('#rv-sug');
@@ -566,35 +652,39 @@ function openAriana(){
   var all=sugs.concat(localSugs);
   var pending=all.filter(function(s){return s.status==='pending'||s.status==='local'});
   var html='<div class="rv-sug-hd"><b>Suggestions ('+pending.length+' pending)</b>'+
-    '<div class="rv-btns"><button class="rv-b rv-p" id="rv-apply" type="button">Apply approved</button>'+
+    '<div class="rv-btns">'+(IS_ADMIN?'<button class="rv-b rv-p" id="rv-apply" type="button">Apply approved</button>':'')+
     '<button class="rv-b" id="rv-sug-x" type="button">Close</button></div></div>';
   if(!pending.length)html+='<div class="rv-sug-empty">No pending suggestions.</div>';
   pending.forEach(function(s){
-    var kb=s.kind==='text'?'Text':s.kind==='image'?'Image':s.kind==='add'?'Add block':s.kind==='remove'?'Remove block':s.kind;
+    var kind=s.type||s.kind;
+    var kb=kind==='text'?'Text':kind==='image'?'Image':kind==='add'?'Add block':kind==='remove'?'Remove block':kind;
     html+='<div class="rv-sug-row">'+
-      '<span class="rv-sug-kind">'+kb+'</span>'+
+      '<span class="rv-sug-kind">'+esc(kb)+'</span>'+
       '<div class="rv-sug-page">'+esc(s.page||PAGE)+' · '+esc((s.selector||'').slice(0,40))+'</div>'+
-      (s.kind==='image'?'<img class="rv-sug-img" src="'+esc(s.after||'')+'" alt="suggested">':'')+
+      (kind==='image'?'<img class="rv-sug-img" src="'+esc(s.after||'')+'" alt="suggested">':'')+
       (s.before?'<div class="rv-sug-ba"><b>Before</b> '+esc(String(s.before).slice(0,120))+'</div>':'')+
-      (s.after&&s.kind!=='image'?'<div class="rv-sug-ba"><b>After</b> '+esc(String(s.after).slice(0,120))+'</div>':'')+
+      (s.after&&kind!=='image'?'<div class="rv-sug-ba"><b>After</b> '+esc(String(s.after).slice(0,120))+'</div>':'')+
       (s.why?'<div class="rv-sug-why"><b>Why</b> '+esc(s.why)+'</div>':'')+
-      '<div class="rv-sug-meta">'+esc(s.who||'')+' · '+tsLabel(s.ts)+(s._local?' · on this device':'')+'</div>'+
+      '<div class="rv-sug-meta">'+esc(s.author||s.who||'')+' · '+tsLabel(s.ts)+(s._local?' · on this device':'')+'</div>'+
       '<div class="rv-btns">'+
-      '<button class="rv-b rv-p" data-id="'+esc(s.id)+'" data-st="keep" type="button">Keep</button>'+
-      '<button class="rv-b" data-id="'+esc(s.id)+'" data-st="change" type="button">Change</button>'+
-      '<button class="rv-b" data-id="'+esc(s.id)+'" data-st="reject" type="button">Reject</button>'+
+      (IS_ADMIN?
+        '<button class="rv-b rv-p" data-id="'+esc(s.id)+'" data-st="keep" type="button">Keep</button>'+
+        '<button class="rv-b" data-id="'+esc(s.id)+'" data-st="change" type="button">Change</button>'+
+        '<button class="rv-b" data-id="'+esc(s.id)+'" data-st="reject" type="button">Reject</button>':
+        '<span class="rv-sug-meta">Waiting for Ariana</span>')+
       '</div></div>';
   });
   p.innerHTML=html;
   p.style.display='block';
   $('#rv-sug-x').onclick=function(){p.style.display='none'};
-  $('#rv-apply').onclick=function(){
+  var ap=$('#rv-apply');
+  if(ap)ap.onclick=function(){
     if(!pending.length){toast('Nothing to apply.');return}
     if(!confirm('Apply all suggestions marked Keep? This creates a new version.'))return;
-    postComment('APPLY-APPROVED').then(function(){
+    postComment('APPLY-APPROVED','system').then(function(){
       toast('Apply queued. New version builds shortly.');
       p.style.display='none';
-    });
+    }).catch(function(){toast('Could not queue apply. Check connection.')});
   };
   Array.prototype.forEach.call(p.querySelectorAll('[data-st]'),function(b){
     b.onclick=function(){
@@ -605,7 +695,8 @@ function openAriana(){
         openAriana();
         return;
       }
-      postUpdate(id,stt).then(function(){toast('Marked '+stt+'.');openAriana()});
+      postUpdate(id,stt).then(function(){toast('Marked '+stt+'.');openAriana()})
+        .catch(function(){toast('Not allowed — this needs the admin key.')});
     };
   });
 }
@@ -631,7 +722,7 @@ function renderHistory(){
       '<div class="rv-meta">'+tsLabel(v.commit.author.date)+' · '+v.sha.slice(0,7)+'</div>'+
       '<div class="rv-btns">'+
       '<button type="button" class="rv-b" onclick="window.open(\'https://ari-builds.github.io/blumer-homes-review/'+EDITQS+'&v='+v.sha+'\',\'_blank\')">Preview</button>'+
-      (i>0?'<button type="button" class="rv-b" data-restore="'+v.sha+'">Restore</button>':'')+
+      (i>0&&IS_ADMIN?'<button type="button" class="rv-b" data-restore="'+v.sha+'">Restore</button>':'')+
       '</div></div>';
   });
   p.innerHTML=html;
@@ -639,7 +730,8 @@ function renderHistory(){
   Array.prototype.forEach.call(p.querySelectorAll('[data-restore]'),function(b){
     b.onclick=function(){
       var sha=b.getAttribute('data-restore');
-      postComment('RESTORE '+sha).then(function(){toast('Restore queued.')});
+      postComment('RESTORE '+sha,'system').then(function(){toast('Restore queued.')})
+        .catch(function(){toast('Could not queue restore. Check connection.')});
     };
   });
 }
@@ -697,18 +789,11 @@ document.head.appendChild(st2);
 $('#rv-c').onclick=pickStart;
 $('#rv-e').onclick=editMode?editStop:editStart;
 $('#rv-h').onclick=openHistory;
-if(IS_ARIANA){
-  var sugBtn=document.createElement('button');
-  sugBtn.id='rv-a';sugBtn.className='rv-b';sugBtn.type='button';sugBtn.textContent='Suggestions';
-  sugBtn.onclick=openAriana;
-  bar.insertBefore(sugBtn,$('#rv-h'));
-}
-if(!IS_ARIANA){
-  var sugBtn2=document.createElement('button');
-  sugBtn2.id='rv-a';sugBtn2.className='rv-b';sugBtn2.type='button';sugBtn2.textContent='My edits';
-  sugBtn2.onclick=openAriana;
-  bar.insertBefore(sugBtn2,$('#rv-h'));
-}
+var sugBtn=document.createElement('button');
+sugBtn.id='rv-a';sugBtn.className='rv-b';sugBtn.type='button';
+sugBtn.textContent=IS_ADMIN?'Suggestions':'My edits';
+sugBtn.onclick=openAriana;
+bar.insertBefore(sugBtn,$('#rv-h'));
 var toastEl=document.createElement('div');
 toastEl.id='rv-toast';
 document.body.appendChild(toastEl);
@@ -716,6 +801,6 @@ document.body.appendChild(toastEl);
 /* ============================================================
    INIT
 ============================================================ */
-loadAll().then(function(){renderComments();applyServerOverlays()});
-setInterval(function(){loadAll().then(function(){renderComments();applyServerOverlays()})},20000);
+retryLocal().then(function(){return loadAll()}).then(function(){renderComments();applyServerOverlays()});
+setInterval(function(){retryLocal().then(function(){return loadAll()}).then(function(){renderComments();applyServerOverlays()})},60000);
 })();

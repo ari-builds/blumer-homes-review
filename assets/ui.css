@@ -1,8 +1,16 @@
-/* mobile menu - DISABLED: using NetClicks .nc-burger from mobile-menu.css instead */
-.burger{display:none!important}
-.mnav{display:none!important}
-@media(max-width:1180px){header .links,header .nl{display:none!important}}
-@media(min-width:1181px){header .links,header .nl{display:flex!important}}
+/* mobile menu */
+.burger{display:none;width:44px;height:44px;border:0;background:transparent;cursor:pointer;flex-direction:column;justify-content:center;gap:5px;padding:10px;margin-left:8px;z-index:61;position:relative}
+.burger i{display:block;height:2px;background:var(--ink);border-radius:2px;transition:transform .35s,opacity .25s}
+.menu-open .burger i:nth-child(1){transform:translateY(7px) rotate(45deg)}.menu-open .burger i:nth-child(2){opacity:0}.menu-open .burger i:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+.mnav{position:fixed;inset:0;z-index:55;background:var(--paper,var(--bg,#fff));clip-path:circle(0 at calc(100% - 40px) 34px);transition:clip-path .55s cubic-bezier(.7,0,.2,1);visibility:hidden}
+.menu-open .mnav{clip-path:circle(150% at calc(100% - 40px) 34px);visibility:visible}
+.menu-open{overflow:hidden}.menu-open header{z-index:60;position:relative}
+.mnav-in{display:flex;flex-direction:column;padding:150px 28px 40px;gap:4px;height:100%;overflow:auto}
+.mnav a{font-size:1.9rem;text-decoration:none;color:var(--ink);padding:10px 0;border-bottom:1px solid var(--line);opacity:0;transform:translateY(16px);transition:opacity .4s,transform .4s;transition-delay:calc(.15s + var(--i)*.04s)}
+.mnav a.on{color:var(--cu,var(--acc,var(--gold,var(--ink))))}
+.menu-open .mnav a{opacity:1;transform:none}
+.mnav a.mnav-cta{margin-top:22px;border:0;background:var(--ink);color:#fff;text-align:center;border-radius:999px;font-size:1.1rem;padding:16px}
+@media(max-width:1180px){header .links,header .nl{display:none!important}.burger{display:flex}}
 /* chat */
 .cw{position:fixed;right:18px;bottom:18px;z-index:70;font-size:15px}
 .cw-btn{display:flex;align-items:center;gap:8px;border:0;cursor:pointer;background:var(--ink);color:#fff;padding:13px 18px;border-radius:999px;font:inherit;font-weight:600;box-shadow:0 18px 40px -14px rgba(0,0,0,.5);transition:transform .25s}
@@ -59,6 +67,14 @@
 .f-confirm .btn{justify-content:center;width:100%;min-height:52px;font-size:1.05rem;text-align:center}
 .f-confirm .f-copy{background:#fff;color:var(--ink);border:1.5px solid var(--line);cursor:pointer}
 .f-confirm .f-copy.is-copied{background:#e9f5ec;border-color:#7aa572;color:#2f6b3a}
+
+/* Google pill: bottom-left, chat bottom-right, pill rises above call bar */
+.gpill{position:fixed;left:16px;bottom:16px;z-index:40;display:inline-flex;align-items:center;gap:8px;background:#fff;color:#4285F4;border:1.5px solid #4285F4;border-radius:999px;padding:12px 18px;font-weight:600;font-size:14px;text-decoration:none;box-shadow:0 8px 24px rgba(66,133,244,.25);transition:transform .2s,box-shadow .2s,background .2s,color .2s}
+.gpill:hover{transform:translateY(-2px);box-shadow:0 12px 32px rgba(66,133,244,.35);background:#4285F4;color:#fff}
+.gpill svg{flex-shrink:0}
+.gpill span{white-space:nowrap}
+@media(max-width:760px){.gpill{left:12px;bottom:88px;padding:12px 14px}.gpill span{display:none}.gpill svg{width:24px;height:24px}}
+@media(max-width:600px){.gpill{bottom:84px}}
 
 /* ===== Mobile polish pass (Dec 9) ===== */
 header nav{flex-wrap:nowrap}
