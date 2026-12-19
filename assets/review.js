@@ -63,11 +63,25 @@ function postJSON(action,obj){
   return fetch(API+'?action='+action+'&'+qsk(),{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(obj)})
     .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});
 }
+var UPLOAD_API=API.replace(/\/insight(\?.*)?$/,'/reviewUpload');
+/* photos go to public storage first; the suggestion keeps only the photo's link */
+function withUploadedPhoto(ev){
+  var d=ev.imageBase64||'';
+  if(d.indexOf('data:image/')!==0)return Promise.resolve(ev);
+  return fetch(UPLOAD_API+'?site='+encodeURIComponent(SITE)+'&key='+encodeURIComponent(KEY),
+    {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image:d})})
+    .then(function(r){return r.json()})
+    .then(function(j){
+      if(!j||!j.url)throw new Error('upload failed');
+      ev.imageBase64=j.url; if(ev.type==='image')ev.after=j.url;
+      return ev;
+    });
+}
 function postSuggestion(s){
   var ev={page:PAGE,selector:s.selector||'',type:s.type||s.kind||'text',
     before:s.before||'',after:s.after||'',author:me,why:s.why||'',
     imageBase64:s.imageBase64||s.image||null,risky:!!s.risky,rvid:s.rvid||''};
-  return postJSON('suggest',ev)
+  return withUploadedPhoto(ev).then(function(e){return postJSON('suggest',e)})
     .then(function(j){sentCount++;return {ok:true,id:(j&&j.suggestion&&j.suggestion.id)||j.id||('srv-'+Date.now().toString(36))}})
     .catch(function(){queueLocal(ev);return {local:true,id:ev.id}});
 }
@@ -83,7 +97,7 @@ function retryLocal(){
   localSugs.forEach(function(ev){
     chain=chain.then(function(){
       var copy={};for(var k in ev){if(k==='_local'||k==='id')continue;copy[k]=ev[k]}
-      return postJSON('suggest',copy)
+      return withUploadedPhoto(copy).then(function(e){return postJSON('suggest',e)})
         .then(function(j){sentCount++;var nid=(j&&j.suggestion&&j.suggestion.id)||ev.id;remapOverlay(ev.id,nid)})
         .catch(function(){still.push(ev)});
     });
