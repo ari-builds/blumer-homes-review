@@ -1,0 +1,31 @@
+name: Apply review suggestions
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apply-review
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q beautifulsoup4
+      - name: Apply approved edits or restore
+        env:
+          INSIGHT_API: https://superagent-bd01ce0e.base44.app/functions/insight
+          SITE: blumer-homes-review
+          KEY: ${{ secrets.REVIEW_KEY }}
+          ADMIN_KEY: ${{ secrets.REVIEW_ADMIN_KEY }}
+        run: |
+          git config user.name "Jarvis"
+          git config user.email "netclicksbyari@gmail.com"
+          python .github/scripts/apply_review.py
