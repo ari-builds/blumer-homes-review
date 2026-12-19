@@ -197,6 +197,15 @@ st.textContent=
 '#rv-tx,#rv-sg,#rv-why{width:100%;box-sizing:border-box;border:1px solid #D9D5CC;border-radius:8px;padding:8px;font:inherit;margin-bottom:8px;background:#FAFAF7}'+
 '#rv-sg{margin-bottom:0}'+
 '.rv-who{font-size:11px;color:#6B7280;margin:8px 0}'+
+'[id^="rv-"] textarea,[id^="rv-"] input[type=text],[id^="rv-"] input:not([type]){color:#10131A!important;-webkit-text-fill-color:#10131A!important;background:#fff!important;font:400 16px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif!important;opacity:1!important;letter-spacing:normal!important;text-transform:none!important}'+
+'[id^="rv-"] textarea::placeholder,[id^="rv-"] input::placeholder{color:#9CA3AF!important;-webkit-text-fill-color:#9CA3AF!important}'+
+'#rv-box *{letter-spacing:normal;text-transform:none;line-height:1.35}'+
+'#rv-box b,#rv-box a,#rv-box .rv-who b{display:inline!important;margin:0!important;padding:0!important;font-size:inherit!important}'+
+'#rv-box .rv-who{display:block;font-size:13px!important;color:#6B7280;margin:10px 0!important}'+
+'#rv-box .rv-btns{display:flex;gap:10px;margin-top:6px}'+
+'#rv-box .rv-btns button{min-height:44px;padding:10px 18px!important;font:600 15px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif!important}'+
+'#rv-box .rv-bx-in{padding:14px}'+
+'@media (max-width:640px){#rv-box{left:8px!important;right:8px!important;width:auto!important;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-height:70vh;overflow:auto}}'+
 '.rv-btns{display:flex;gap:8px}'+
 '#rv-th{position:fixed;z-index:2147483001;display:none;width:min(92vw,320px);max-height:60vh;overflow:auto;background:#fff;color:#10131A;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:500 13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:12px;box-sizing:border-box}'+
 '#rv-th .rv-msg{border-top:1px solid #ECE9E2;padding:8px 0}'+
@@ -583,10 +592,18 @@ function openBox(target){
   var r=target.getBoundingClientRect();
   var bxa=$('#rv-box');
   bxa.style.display='block';
-  var left=r.left+window.scrollX;
-  if(left+330>window.scrollX+window.innerWidth-8)left=window.scrollX+window.innerWidth-338;
-  bxa.style.left=Math.max(8,left)+'px';
-  bxa.style.top=Math.max(window.scrollY+8,r.top+window.scrollY-10)+'px';
+  if(window.innerWidth>640){
+    var left=r.left; if(left+330>window.innerWidth-8)left=window.innerWidth-338;
+    bxa.style.left=Math.max(8,left)+'px';
+    bxa.style.top=Math.min(Math.max(8,r.top-10),window.innerHeight-260)+'px';
+    bxa.style.bottom='';
+  } else {
+    var vv=window.visualViewport;
+    var place=function(){if(bxa.style.display==='none'){vv&&vv.removeEventListener('resize',place);vv&&vv.removeEventListener('scroll',place);return}
+      var kb=vv?Math.max(0,window.innerHeight-vv.height-vv.offsetTop):0; bxa.style.bottom=(8+kb)+'px';};
+    if(vv){vv.addEventListener('resize',place);vv.addEventListener('scroll',place)}
+    setTimeout(place,50); setTimeout(place,400);
+  }
   var sel=rvSelector(target)||cssPath(target)||'body';
   var before=target.tagName==='IMG'?(target.getAttribute('alt')||''):(target.textContent||'').trim().slice(0,200);
   bxa.innerHTML='<div class="rv-bx-in">'+
