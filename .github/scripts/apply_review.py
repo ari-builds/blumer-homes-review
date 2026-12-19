@@ -168,6 +168,14 @@ def replace_img_src(html: str, rv_id: str, new_src: str) -> str | None:
     return None
 
 
+
+def image_bytes(v):
+    """Suggestion photo: public URL (new) or data URL / base64 (old)."""
+    if v.startswith("http"):
+        import urllib.request
+        return urllib.request.urlopen(urllib.request.Request(v, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+    return base64.b64decode(v.split(",", 1)[-1])
+
 def apply_all():
     sugs = [s for s in get("suggestions", "&status=keep")["suggestions"] if not s["applied"]]
     sugs.sort(key=lambda s: s["ts"] or 0)
@@ -194,18 +202,16 @@ def apply_all():
         if t == "text":
             new_html = replace_inner_html(html, rv_id, s["after"])
         elif t == "image" and s.get("imageBase64"):
-            data = s["imageBase64"].split(",", 1)[-1]
             os.makedirs("assets/review-uploads", exist_ok=True)
             out = f"assets/review-uploads/{s['id']}.webp"
-            open(out, "wb").write(base64.b64decode(data))
+            open(out, "wb").write(image_bytes(s["imageBase64"]))
             depth = page.count("/")
             new_src = "../" * depth + out
             new_html = replace_img_src(html, rv_id, new_src)
         elif t == "add" and s.get("imageBase64"):
-            data = s["imageBase64"].split(",", 1)[-1]
             os.makedirs("assets/review-uploads", exist_ok=True)
             out = f"assets/review-uploads/{s['id']}.webp"
-            open(out, "wb").write(base64.b64decode(data))
+            open(out, "wb").write(image_bytes(s["imageBase64"]))
             cap = (s.get("after") or "").strip()
             cap = "" if cap == "[photo]" else cap
             esc = cap.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
