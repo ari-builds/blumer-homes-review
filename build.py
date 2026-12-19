@@ -98,19 +98,22 @@ function go(k){i=k;qs.forEach((q,j)=>q.classList.toggle('on',j===i));[...dots.ch
 
 def page(fn, title, desc, body, js=''):
     nav = ''.join(f'<a href="{h}"{" class=on" if h == fn else ""}>{t}</a>' for h, t in NAV if h != 'index.html')
+    # Version for cache busting - updated Dec 14
+    V = '?v=menustyle1'
     open(fn, 'w').write(f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html class="no-js" lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>document.documentElement.classList.remove('no-js')</script>
 <meta name="robots" content="noindex,nofollow"><title>{title}</title><meta name="description" content="{desc}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>{FONTS}
-<link rel="stylesheet" href="assets/site.css"><link rel="stylesheet" href="assets/extra.css"><link rel="stylesheet" href="assets/magic.css"><link rel="stylesheet" href="assets/ui.css"></head><body data-site="blumer">
+<link rel="stylesheet" href="assets/site.css{V}"><link rel="stylesheet" href="assets/extra.css{V}"><link rel="stylesheet" href="assets/magic.css{V}"><link rel="stylesheet" href="assets/ui.css{V}"><link rel="stylesheet" href="assets/mobile-menu.css{V}"><script src="assets/pref.js{V}" data-domain="ari-builds.github.io/blumer-homes-preview" defer></script><script src="https://ari-builds.github.io/netclicks-jobs/insight/nc-insight.js" data-site="blumer-homes" async defer></script></head><body data-site="blumer">
 <div class="preview">Private preview built for Steve Blumer by NetClicks by Ari. Real photos and words from the old blumerhomes.ca.</div>
 <header><div class="wrap"><nav><a class="logo" href="index.html">Blumer <span>Homes</span></a><div class="links">{nav}</div><a class="navcall" href="{TEL}">Text Steve</a></nav></div></header>
 {body}
 <footer><div class="wrap">Blumer Homes, Calgary, Alberta · <a href="{TEL}">Text Steve</a> · <a href="mailto:steve.blumer@gmail.com">steve.blumer@gmail.com</a><br>
 <span style="display:inline-flex;gap:16px;flex-wrap:wrap;margin-top:10px">{''.join(f'<a href="{h}">{t}</a>' for h,t in NAV)}</span><br>
 Member of the RMWB Approved Builders List and the National Home Warranty program.</div></footer>
-<a class="btn btn-dark mcall" href="{TEL}">Text Steve</a><a class="gpill" href="https://www.google.com/search?q=Blumer+Homes+Calgary+add+as+preferred+source" target="_blank" rel="noopener" aria-label="Add us on Google"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.19.26 2.32.7 3.3l-2.36 2.36c-.54.26-1.13.33-1.71.2-1.23-.26-2.18-1.2-2.44-2.42C3.52 15.28 3.26 12.66 3.26 10c0-3.94 3.17-7.14 7.11-7.85V4.87C9.76 5.12 7.09 7.25 7.09 10c0 2.74 2.04 5.02 4.67 5.82.06.18.12.36.12.55 0 1.79-.43 3.45-1.12 4.91 1.35-.12 2.53-.58 3.45-1.33.33.42.76.72 1.26.86C11.26 21.88 9.65 22 8 22c-4.97 0-9-4.03-9-9s4.03-9 9-9c2.37 0 4.46.93 6.04 2.4l1.84-1.84C15.19 2.62 13.75 2 12 2c-5.52 0-10 4.48-10 10s4.48 10 10 10c4.4 0 8.07-2.54 9.61-6.11l-2.53-2.53c-.74.74-1.69 1.24-2.73 1.48l.02.15z"/></svg><span>Add us on Google</span></a><div class="lb" id="lb"><img alt=""></div>
-<script src="assets/magic.js"></script><script>{JS}{js}</script><script src="assets/ui.js" defer></script></body></html>""")
+<a class="btn btn-dark mcall" href="{TEL}">Text Steve</a><div class="lb" id="lb"><img alt=""></div>
+<script src="assets/magic.js{V}"></script><script>{JS}{js}</script><script src="assets/mobile-menu.js{V}" defer></script><script src="assets/menu-init.js{V}" defer></script><script src="assets/ui.js{V}" defer></script></body></html>""")
 
 CTA = f"""<section style="padding-top:0"><div class="wrap"><div class="contact reveal">
 <div><div class="eyebrow" style="color:#e2a571">Start here</div><h2 style="margin-top:12px">Tell Steve about <em>your project.</em></h2><p>Lot address, rough size, and when you want to start. He'll text you back himself.</p></div>
@@ -131,7 +134,135 @@ pw_section = '''
 </div></section>'''
 b = b.replace('<section id="faq"', pw_section + '<section id="faq"')
 page('index.html', "Blumer Homes | Custom homes and infill in Calgary, built at builder's cost",
-     "Steve Blumer has planned, designed and built custom homes in Calgary for 34 years. You pay builder's cost. He manages everything.", GC + b, """document.getElementById('f').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);location.href='mailto:steve.blumer@gmail.com?subject='+encodeURIComponent('New project: '+d.get('type'))+'&body='+encodeURIComponent(`Name: ${d.get('name')}\\nPhone: ${d.get('phone')}\\nProject: ${d.get('type')}\\nLot: ${d.get('lot')||'not provided'}\\n\\n${d.get('msg')}`)};""")
+     "Steve Blumer has planned, designed and built custom homes in Calgary for 34 years. You pay builder's cost. He manages everything.", GC + b, """// scroll-drawn house - robust cross-browser implementation
+(function(){
+  const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const paths = [...document.querySelectorAll('#house .ln')];
+  const svg = document.getElementById('house');
+  const steps = [...document.querySelectorAll('#steps li')];
+  const bar = document.getElementById('bar');
+  const section = document.querySelector('.build');
+  let animationDone = false;
+  let scrollListenerAttached = false;
+
+  // Fallback: show everything immediately (reduced motion, no-JS fallback via CSS)
+  function showAll() {
+    if (animationDone) return;
+    animationDone = true;
+    paths.forEach(p => { p.style.strokeDashoffset = '0'; });
+    steps.forEach(li => { li.classList.add('on'); li.classList.remove('dim'); });
+    if (bar) bar.style.width = '100%';
+    section?.classList.remove('build-active');
+    section?.classList.add('build-complete');
+    if (scrollListenerAttached) {
+      window.removeEventListener('scroll', onScroll, {passive: true});
+      scrollListenerAttached = false;
+    }
+  }
+
+  // Initialize paths for animation
+  paths.forEach(p => {
+    const L = p.getTotalLength();
+    p.style.strokeDasharray = L;
+    p.style.strokeDashoffset = L;
+    p.dataset.l = L;
+  });
+
+  if (prefersReduced) { showAll(); return; }
+
+  // Activate animation mode (JS is working) - CSS handles initial hidden state
+  section?.classList.add('build-active');
+  steps.forEach(li => li.classList.add('dim'));
+
+  // Progress calculation using getBoundingClientRect (real-time, handles layout shifts)
+  function calculateProgress() {
+    if (!svg || !section) return 1;
+    const r = svg.getBoundingClientRect();
+    const vh = window.innerHeight;
+    // Progress: 0 when SVG top at viewport bottom, 1 when SVG bottom at viewport top
+    // Using a slightly extended range for smoother feel
+    const start = vh;           // SVG top at viewport bottom
+    const end = -r.height * 0.2; // SVG bottom slightly above viewport top
+    const range = start - end;
+    const pos = r.top;
+    return Math.max(0, Math.min(1, (start - pos) / range));
+  }
+
+  function onScroll() {
+    if (animationDone) return;
+    const progress = calculateProgress();
+
+    // Draw house paths sequentially
+    paths.forEach((p, i) => {
+      const s = i / paths.length;
+      const e = (i + 1) / paths.length;
+      const k = Math.max(0, Math.min(1, (progress - s) / (e - s)));
+      p.style.strokeDashoffset = p.dataset.l * (1 - k);
+    });
+
+    // Light up steps - each step activates at its threshold
+    steps.forEach((li, i) => {
+      const threshold = (i + 1) / (steps.length + 1); // Distribute evenly
+      li.classList.toggle('on', progress >= threshold);
+      li.classList.toggle('dim', progress < threshold);
+    });
+
+    // Progress bar
+    if (bar) bar.style.width = Math.round(progress * 100) + '%';
+
+    if (progress >= 1) {
+      showAll();
+    }
+  }
+
+  // Use IntersectionObserver only to attach scroll listener when section is near
+  // Pixel-based rootMargin (not percentage) for WebKit compatibility
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting && !scrollListenerAttached && !animationDone) {
+        window.addEventListener('scroll', onScroll, {passive: true});
+        scrollListenerAttached = true;
+        onScroll(); // Initial draw
+        observer.unobserve(entry.target);
+      }
+    });
+  }, {
+    rootMargin: '300px 0px', // 300px before section enters viewport
+    threshold: 0
+  });
+
+  if (section) observer.observe(section);
+
+  // Safety timeout: if observer never fires within 5s, attach listener anyway
+  setTimeout(() => {
+    if (!scrollListenerAttached && !animationDone) {
+      window.addEventListener('scroll', onScroll, {passive: true});
+      scrollListenerAttached = true;
+      onScroll();
+      observer.disconnect();
+    }
+  }, 5000);
+
+  // Also handle case where section is already in view on load
+  setTimeout(() => {
+    if (!scrollListenerAttached && !animationDone && section) {
+      const r = section.getBoundingClientRect();
+      const vh = window.innerHeight;
+      if (r.top < vh && r.bottom > 0) {
+        window.addEventListener('scroll', onScroll, {passive: true});
+        scrollListenerAttached = true;
+        onScroll();
+        observer.disconnect();
+      }
+    }
+  }, 100);
+})();
+// lightbox
+const lb=document.getElementById('lb');document.querySelectorAll('.gal figure').forEach(f=>f.onclick=()=>{lb.querySelector('img').src=f.querySelector('img').src;lb.classList.add('on')});lb.onclick=()=>lb.classList.remove('on');
+// form -> email app, no backend
+document.getElementById('f').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);
+const body='Name: '+d.get('name')+'\\nPhone: '+d.get('phone')+'\\nProject: '+d.get('type')+'\\nLot: '+(d.get('lot')||'not provided')+'\\n\\n'+d.get('msg');
+location.href='mailto:steve.blumer@gmail.com?subject='+encodeURIComponent('New project: '+d.get('type'))+'&body='+encodeURIComponent(body)};""")
 
 # ---------- work ----------
 P = [('hero', 'Contemporary Infill', 'homes'), ('modern-3storey', 'West Coast Modern', 'homes'), ('walnut-kitchen', 'Walnut Kitchen', 'kitchens'),

@@ -43,7 +43,7 @@ nav{display:flex;align-items:center;justify-content:space-between;height:68px}
 .hero-img img{border-radius:22px;aspect-ratio:4/5;object-fit:cover;width:100%;box-shadow:0 30px 60px -30px rgba(0,0,0,.35)}
 .float{position:absolute;background:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 14px 30px -12px rgba(0,0,0,.25);font-size:.85rem;animation:bob 5s ease-in-out infinite}
 .float b{display:block;font-family:Fraunces,serif;font-size:1.5rem;line-height:1}
-.f1{left:-28px;top:12%}.f2{right:-18px;top:46%;animation-delay:1.5s}.f3{left:8%;bottom:-22px;animation-delay:3s}
+.f1{left:16px;top:16px}.f2{right:16px;top:46%;animation-delay:1.5s}.f3{left:16px;bottom:16px;animation-delay:3s}
 @keyframes bob{50%{transform:translateY(-8px)}}
 @media(max-width:860px){.hero-grid{grid-template-columns:1fr}.f1{left:8px}.f2{right:8px}}
 /* proof strip */
@@ -68,18 +68,114 @@ section{padding:96px 0}
 .build{background:var(--paper2)}
 .build-grid{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
 .steps{list-style:none;counter-reset:s}
-.steps li{counter-increment:s;padding:18px 0 18px 56px;border-bottom:1px solid var(--line);position:relative;opacity:.35;transition:opacity .4s}
+.steps li{counter-increment:s;padding:18px 0 18px 56px;border-bottom:1px solid var(--line);position:relative;opacity:1;transition:opacity .4s}
+.steps li.dim{opacity:.35}
 .steps li.on{opacity:1}
 .steps li::before{content:counter(s,decimal-leading-zero);position:absolute;left:0;top:18px;font-family:Fraunces,serif;color:var(--cu);font-size:1.3rem}
 .steps b{display:block;font-size:1.05rem}
 .steps span{color:var(--mute);font-size:.95rem}
 #house{width:100%;height:auto}
-#house .ln{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#house .ln{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dashoffset:0}
 #house .cu{stroke:var(--cu)}
 .progress{height:4px;background:var(--line);border-radius:4px;margin-top:18px;overflow:hidden}
-.progress i{display:block;height:100%;width:0;background:var(--cu)}
+.progress i{display:block;height:100%;width:100%;background:var(--cu);transition:width .4s ease}
+.build-active .progress i{width:0}
+.build-active .steps li:not(.on){opacity:.35}
+.build-active #house .ln{stroke-dashoffset:var(--l, 0)}
+.build-complete .progress i{width:100%}
+.build-complete .steps li{opacity:1}
+.build-complete #house .ln{stroke-dashoffset:0 !important}
+
+/* Fallback for reduced motion: show everything */
+@media (prefers-reduced-motion: reduce) {
+  .steps li{opacity:1 !important}
+  .progress i{width:100% !important}
+  #house .ln{stroke-dashoffset:0 !important}
+  .build-active .progress i{width:100% !important}
+  .build-active .steps li:not(.on){opacity:1 !important}
+  .build-active #house .ln{stroke-dashoffset:0 !important}
+}
+
+/* No-JS fallback: show everything when JS doesn't run */
+.no-js .steps li{opacity:1}
+.no-js .progress i{width:100%}
+.no-js #house .ln{stroke-dashoffset:0 !important}
+.no-js .build{background:var(--paper2)}
+
+/* Ensure house SVG paths are ready for animation */
+#house .ln{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#house .cu{stroke:var(--cu)}
 @media(max-width:860px){.build-grid{grid-template-columns:1fr}}
-/* gallery */
+
+/* ===== Sticky scroll storytelling ===== */
+/* Build section: sticky steps while house draws */
+.build-sticky { position: relative; }
+.build-sticky .build-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
+.build-sticky .steps { position: sticky; top: 120px; max-height: calc(100vh - 200px); overflow-y: auto; padding-right: 20px; }
+.build-sticky #house { position: sticky; top: 120px; align-self: start; }
+.build-sticky .progress { position: sticky; top: calc(120px + 100%); margin-top: 18px; }
+@media (max-width: 860px) {
+  .build-sticky .build-grid { grid-template-columns: 1fr; gap: 32px; }
+  .build-sticky .steps { position: static; max-height: none; padding-right: 0; }
+  .build-sticky #house { position: static; }
+  .build-sticky .progress { position: static; }
+}
+
+/* Ways section: parallax card stacking */
+.ways-stack { position: relative; padding: 80px 0; }
+.ways-stack .ways { position: relative; }
+.ways-stack .way {
+  position: sticky;
+  top: 100px;
+  z-index: 1;
+  will-change: transform, opacity;
+  transition: transform 300ms ease-out, opacity 300ms ease-out, box-shadow 300ms ease-out;
+}
+.ways-stack .way:nth-child(1) { top: 100px; }
+.ways-stack .way:nth-child(2) { top: 180px; }
+.ways-stack .way:nth-child(3) { top: 260px; }
+.ways-stack .way.is-active {
+  z-index: 10;
+  box-shadow: 0 30px 60px -20px rgba(0,0,0,.25);
+  transform: translateY(-4px);
+}
+@media (max-width: 860px) {
+  .ways-stack .way { position: static; top: auto; transform: none !important; }
+  .ways-stack .way.is-active { box-shadow: none; transform: none; }
+}
+
+/* Parallax background for sections */
+.parallax-section {
+  position: relative;
+  overflow: hidden;
+}
+.parallax-section::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  will-change: transform;
+  z-index: -1;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce), (pointer: coarse) {
+  .parallax-section::before { background-attachment: scroll; }
+}
+
+/* Layered parallax: background, midground, foreground */
+.parallax-layers { position: relative; height: 100%; }
+.parallax-layer {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.parallax-bg { z-index: 0; }
+.parallax-mg { z-index: 1; }
+.parallax-fg { z-index: 2; }
+
+/* Gallery */
 .gal{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
 .gal figure{position:relative;overflow:hidden;border-radius:16px;cursor:zoom-in}
 .gal img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
@@ -99,7 +195,7 @@ section{padding:96px 0}
 /* team */
 .team{display:grid;grid-template-columns:1fr 1fr;gap:28px}
 .person{display:grid;grid-template-columns:160px 1fr;gap:22px;align-items:start}
-.person img{border-radius:16px;aspect-ratio:4/5;object-fit:contain}
+.person img{border-radius:16px;aspect-ratio:4/5;object-fit:cover}
 .person p{color:var(--mute);font-size:.97rem;margin-top:8px}
 @media(max-width:860px){.team{grid-template-columns:1fr}.person{grid-template-columns:110px 1fr}}
 /* quotes */
@@ -125,8 +221,154 @@ input,select,textarea{width:100%;padding:14px 16px;border-radius:12px;border:1px
 textarea{min-height:110px}
 @media(max-width:860px){.contact{grid-template-columns:1fr;padding:32px}}
 footer{padding:40px 0 100px;color:var(--mute);font-size:.9rem}
-.reveal{opacity:0;transform:translateY(24px);transition:opacity .8s,transform .8s}
-.reveal.in{opacity:1;transform:none}
+/* ===== Reveal system (iOS Safari compatible) ===== */
+/* Content hidden only when JS enables it via html.js-reveal */
+html.js-reveal .reveal,
+html.js-reveal .clip,
+html.js-reveal .bars,
+html.js-reveal .curve,
+html.js-reveal .steps li,
+html.js-reveal .progress i {
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+/* Base reveal: translate3d for GPU compositing, 450-600ms ease-out */
+html.js-reveal .reveal {
+  transform: translate3d(0, 20px, 0);
+  transition: opacity 500ms ease-out, transform 500ms ease-out;
+}
+
+/* Clip reveal */
+html.js-reveal .clip {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 800ms cubic-bezier(.7,0,.2,1), opacity 500ms ease-out;
+}
+
+/* Bars reveal */
+html.js-reveal .bars .t i {
+  width: 0;
+  transition: width 1.2s cubic-bezier(.3,.8,.3,1);
+}
+
+/* Curve reveal */
+html.js-reveal .curve path.c {
+  stroke-dashoffset: 600;
+  transition: stroke-dashoffset 2s ease;
+}
+
+/* Steps reveal */
+html.js-reveal .steps li {
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 500ms ease-out, transform 500ms ease-out;
+}
+
+/* Progress bar reveal */
+html.js-reveal .progress i {
+  width: 0;
+  transition: width 600ms ease-out;
+}
+
+/* Active state: animate in */
+html.js-reveal .reveal.is-in,
+html.js-reveal .clip.is-in,
+html.js-reveal .bars.is-in,
+html.js-reveal .curve.is-in,
+html.js-reveal .steps li.is-in,
+html.js-reveal .progress i.is-in {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(0 0 0 0);
+  stroke-dashoffset: 0;
+}
+
+/* Bars: fill to target width via CSS variable */
+html.js-reveal .bars.is-in .t i {
+  width: var(--w, 100%);
+}
+
+/* Clear will-change after animation completes (handled by JS) */
+html.js-reveal .reveal.is-in,
+html.js-reveal .clip.is-in,
+html.js-reveal .bars.is-in,
+html.js-reveal .curve.is-in,
+html.js-reveal .steps li.is-in,
+html.js-reveal .progress i.is-in {
+  will-change: auto;
+}
+
+/* Stagger delays for grouped reveals (shorter for 500ms transitions) */
+html.js-reveal .reveal:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .reveal:nth-child(2) { transition-delay: 50ms; }
+html.js-reveal .reveal:nth-child(3) { transition-delay: 100ms; }
+html.js-reveal .reveal:nth-child(4) { transition-delay: 150ms; }
+html.js-reveal .reveal:nth-child(5) { transition-delay: 200ms; }
+html.js-reveal .reveal:nth-child(6) { transition-delay: 250ms; }
+html.js-reveal .steps li:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .steps li:nth-child(2) { transition-delay: 60ms; }
+html.js-reveal .steps li:nth-child(3) { transition-delay: 120ms; }
+html.js-reveal .steps li:nth-child(4) { transition-delay: 180ms; }
+html.js-reveal .steps li:nth-child(5) { transition-delay: 240ms; }
+html.js-reveal .steps li:nth-child(6) { transition-delay: 300ms; }
+html.js-reveal .q:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .q:nth-child(2) { transition-delay: 70ms; }
+html.js-reveal .q:nth-child(3) { transition-delay: 140ms; }
+html.js-reveal .q:nth-child(4) { transition-delay: 210ms; }
+html.js-reveal .scard:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .scard:nth-child(2) { transition-delay: 50ms; }
+html.js-reveal .scard:nth-child(3) { transition-delay: 100ms; }
+html.js-reveal .scard:nth-child(4) { transition-delay: 150ms; }
+html.js-reveal .scard:nth-child(5) { transition-delay: 200ms; }
+html.js-reveal .scard:nth-child(6) { transition-delay: 250ms; }
+html.js-reveal .scard:nth-child(7) { transition-delay: 300ms; }
+html.js-reveal .card:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .card:nth-child(2) { transition-delay: 50ms; }
+html.js-reveal .card:nth-child(3) { transition-delay: 100ms; }
+html.js-reveal .person:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .person:nth-child(2) { transition-delay: 60ms; }
+html.js-reveal .fact:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .fact:nth-child(2) { transition-delay: 60ms; }
+html.js-reveal .fact:nth-child(3) { transition-delay: 120ms; }
+html.js-reveal .fact:nth-child(4) { transition-delay: 180ms; }
+html.js-reveal .way:nth-child(1) { transition-delay: 0ms; }
+html.js-reveal .way:nth-child(2) { transition-delay: 60ms; }
+html.js-reveal .way:nth-child(3) { transition-delay: 120ms; }
+
+/* Reduced motion: instant reveal */
+@media (prefers-reduced-motion: reduce) {
+  html.js-reveal .reveal,
+  html.js-reveal .clip,
+  html.js-reveal .bars,
+  html.js-reveal .curve,
+  html.js-reveal .steps li,
+  html.js-reveal .progress i {
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: inset(0 0 0 0) !important;
+    stroke-dashoffset: 0 !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  html.js-reveal .bars .t i { width: var(--w, 100%) !important; }
+  html.js-reveal .progress i { width: 100% !important; }
+  html.js-reveal .steps li { opacity: 1 !important; transform: none !important; }
+}
+
+/* No-JS fallback: show everything when JS doesn't run */
+.no-js .reveal,
+.no-js .clip,
+.no-js .bars,
+.no-js .curve,
+.no-js .steps li,
+.no-js .progress i {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(0 0 0 0);
+  stroke-dashoffset: 0;
+}
+.no-js .bars .t i { width: var(--w, 100%); }
+.no-js .progress i { width: 100%; }
+.no-js .steps li { opacity: 1; }
+
 .mcall{position:fixed;right:16px;bottom:16px;z-index:30;display:none}
 @media(max-width:760px){.mcall{display:inline-flex}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}

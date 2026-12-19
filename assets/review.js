@@ -197,6 +197,8 @@ st.textContent=
 '#rv-tx,#rv-sg,#rv-why{width:100%;box-sizing:border-box;border:1px solid #D9D5CC;border-radius:8px;padding:8px;font:inherit;margin-bottom:8px;background:#FAFAF7}'+
 '#rv-sg{margin-bottom:0}'+
 '.rv-who{font-size:11px;color:#6B7280;margin:8px 0}'+
+'.rv-addphoto figcaption[contenteditable=true]:empty::before{content:attr(data-ph);color:#9CA3AF}'+
+'.rv-addphoto.rv-addblock{outline:2px dashed #2E7D5B;outline-offset:6px;border-radius:12px}'+
 '[id^="rv-"] textarea,[id^="rv-"] input[type=text],[id^="rv-"] input:not([type]){color:#10131A!important;-webkit-text-fill-color:#10131A!important;background:#fff!important;font:400 16px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif!important;opacity:1!important;letter-spacing:normal!important;text-transform:none!important}'+
 '[id^="rv-"] textarea::placeholder,[id^="rv-"] input::placeholder{color:#9CA3AF!important;-webkit-text-fill-color:#9CA3AF!important}'+
 '#rv-box *{letter-spacing:normal;text-transform:none;line-height:1.35}'+
@@ -301,9 +303,10 @@ function addSectionTools(){
     sec.classList.add('rv-sec');
     var tools=document.createElement('div');
     tools.className='rv-stools';
-    tools.innerHTML='<button class="rv-st rv-add" type="button">+ Text</button><button class="rv-st rv-del" type="button">Remove</button>';
+    tools.innerHTML='<button class="rv-st rv-add" type="button">+ Text</button><button class="rv-st rv-addimg" type="button">+ Photo</button><button class="rv-st rv-del" type="button">Remove</button>';
     sec.appendChild(tools);
     tools.querySelector('.rv-add').onclick=function(ev){ev.stopPropagation();startAdd(sec)};
+    tools.querySelector('.rv-addimg').onclick=function(ev){ev.stopPropagation();startAddPhoto(sec)};
     tools.querySelector('.rv-del').onclick=function(ev){ev.stopPropagation();startRemove(sec)};
   });
 }
@@ -333,6 +336,45 @@ function startAdd(sec){
     });
     hideSaveBar();addBlockEl=null;
   },function(){p.remove();hideSaveBar();addBlockEl=null});
+}
+
+/* --- add photo (scaled only, never cropped) --- */
+function makePhotoBlock(src,cap){
+  var fig=document.createElement('figure');
+  fig.className='rv-addphoto';
+  fig.innerHTML='<img alt="" style="display:block;width:100%;height:auto;max-height:none;object-fit:contain;border-radius:12px"><figcaption style="margin-top:8px;font-size:15px;color:#555;outline:none"></figcaption>';
+  fig.querySelector('img').src=src;
+  var c=fig.querySelector('figcaption'); if(cap)c.textContent=cap;
+  return fig;
+}
+function startAddPhoto(sec){
+  var inp=document.createElement('input');
+  inp.type='file';inp.accept='image/*';
+  inp.onchange=function(){
+    var f=inp.files[0];if(!f)return;
+    compress(f,function(dataUrl,bytes){
+      if(bytes>400*1024){toast('Could not get under 400 KB. Try a smaller photo.');return}
+      var wrap=sec.querySelector('.wrap')||sec;
+      var fig=makePhotoBlock(dataUrl,'');
+      fig.classList.add('rv-addblock');
+      var cap=fig.querySelector('figcaption');
+      cap.contentEditable='true';cap.setAttribute('data-ph','Optional caption (tap to type)');
+      wrap.appendChild(fig);
+      fig.scrollIntoView({behavior:'smooth',block:'center'});
+      var sel=rvSelector(sec);
+      showSaveBar('Save new photo',function(){
+        var txt=cap.textContent.trim();
+        var rec={selector:sel,kind:'add',before:'',after:txt||'[photo]',image:dataUrl,risky:false};
+        submitSuggestion(rec,function(id){
+          fig.classList.remove('rv-addblock');cap.contentEditable='false';
+          fig.classList.add('rv-added');
+          attachChip(fig,id,'add',{});
+        });
+        hideSaveBar();
+      },function(){fig.remove();hideSaveBar()});
+    });
+  };
+  inp.click();
 }
 
 /* --- remove --- */
@@ -567,8 +609,13 @@ function applyServerOverlays(){
       if(hasInlineMarkup(el))setEdited(el,s.after);else el.textContent=s.after;
       el.classList.add('rv-edited');attachChip(el,s.id,'text',{text:s.before||el.textContent});
     }
-    else if(kind==='image'&&s.after){el.src=s.after;attachChip(el,s.id,'image',{src:s.before||el.src})}
-    else if(kind==='add'){el.classList.add('rv-added');attachChip(el,s.id,'add',{})}
+    else if(kind==='image'&&(s.imageBase64||s.after)){el.src=s.imageBase64||s.after;attachChip(el,s.id,'image',{src:s.before||el.src})}
+    else if(kind==='add'){
+      var w=el.querySelector('.wrap')||el, blk;
+      if(s.imageBase64){blk=makePhotoBlock(s.imageBase64,s.after&&s.after!=='[photo]'?s.after:'')}
+      else{blk=document.createElement('p');blk.textContent=s.after||''}
+      blk.classList.add('rv-added');w.appendChild(blk);attachChip(blk,s.id,'add',{});
+    }
     else if(kind==='remove'){el.classList.add('rv-removed');attachChip(el,s.id,'remove',{})}
   });
 }

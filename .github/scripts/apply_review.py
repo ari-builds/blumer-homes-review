@@ -201,6 +201,20 @@ def apply_all():
             depth = page.count("/")
             new_src = "../" * depth + out
             new_html = replace_img_src(html, rv_id, new_src)
+        elif t == "add" and s.get("imageBase64"):
+            data = s["imageBase64"].split(",", 1)[-1]
+            os.makedirs("assets/review-uploads", exist_ok=True)
+            out = f"assets/review-uploads/{s['id']}.webp"
+            open(out, "wb").write(base64.b64decode(data))
+            cap = (s.get("after") or "").strip()
+            cap = "" if cap == "[photo]" else cap
+            esc = cap.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+            rid = f'{page}-add-{s["id"][-6:]}'
+            figcap = f'<figcaption>{esc}</figcaption>' if esc else ''
+            new_el = (f'<section data-rv-id="{rid}" class="rv-photo-block"><div class="wrap"><figure style="margin:0">'
+                      f'<img src="{out}" alt="{esc}" loading="lazy" style="display:block;width:100%;height:auto;border-radius:16px">'
+                      f'{figcap}</figure></div></section>')
+            new_html = insert_after_element(html, rv_id, new_el)
         elif t == "add":
             new_el = f'<p data-rv-id="{page}-add-{s["id"][-6:]}">{s["after"]}</p>'
             new_html = insert_after_element(html, rv_id, new_el)

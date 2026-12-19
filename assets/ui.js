@@ -1,15 +1,9 @@
-/* Shared site UI: mobile menu + chat assistant. Needs <body data-site="..."> */
+/* Shared site UI: chat assistant. Needs <body data-site="..."> */
 (function(){
 const d=document,site=d.body.dataset.site,API='https://superagent-bd01ce0e.base44.app/functions/siteChat';
 const CFG={blumer:{name:'Blumer Homes',hi:"Hi, I'm Steve's assistant. Ask about building, costs or timelines.",chips:['Do you build duplexes?','How do the 3 ways to build work?','Do you work outside Calgary?'],cta:['Text 403-923-0015','sms:+14039230015']},
 grandascension:{name:'Grand Ascension',hi:"Hi! Ask me how credit restoration works here.",chips:['When do I pay?','How does it work?','Do you serve Boston?'],cta:['Book a free review','contact.html']},
 netclicks:{name:'NetClicks by Ari',hi:"Hi, I'm Ari's assistant. Ask about sites, leads or how we get paid.",chips:['How do result-based ads work?','What is Permit Watch?','Is this a fit for my business?'],cta:['Apply','apply.html']}}[site]||{name:'',hi:'Hi! How can I help?',chips:[],cta:['Contact','contact.html']};
-
-/* ---- mobile menu ---- */
-const nav=d.querySelector('header nav'),links=nav&&nav.querySelector('.links,.nl');
-if(nav&&links){const b=d.createElement('button');b.className='burger';b.setAttribute('aria-label','Menu');b.setAttribute('aria-expanded','false');b.innerHTML='<i></i><i></i><i></i>';nav.appendChild(b);
-  const m=d.createElement('div');m.className='mnav';m.innerHTML='<div class="mnav-in">'+[...links.querySelectorAll('a')].map((a,i)=>`<a href="${a.getAttribute('href')}" style="--i:${i}" class="${a.classList.contains('on')?'on':''}">${a.textContent}</a>`).join('')+`<a class="mnav-cta" style="--i:${links.children.length}" href="${CFG.cta[1]}">${CFG.cta[0]}</a></div>`;d.body.appendChild(m);
-  const set=o=>{d.body.classList.toggle('menu-open',o);b.setAttribute('aria-expanded',o)};b.onclick=()=>set(!d.body.classList.contains('menu-open'));m.addEventListener('click',e=>{if(e.target.tagName==='A'||e.target===m)set(false)});d.addEventListener('keydown',e=>{if(e.key==='Escape')set(false)})}
 
 /* ---- chat ---- */
 const w=d.createElement('div');w.className='cw';w.innerHTML=`<button class="cw-btn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Ask a question</span></button>

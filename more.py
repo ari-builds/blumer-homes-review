@@ -1,30 +1,7 @@
-# New pages and injected animation sections for Steve's site. Executed from build.py.
+# New pages for Steve's site. Executed from build.py.
 import json, urllib.parse, sys
 if 'page' not in globals():
     sys.exit(0)
-
-def rebuild_block(color, blue, title, sub):
-    return f"""<section style="padding:0"><div class="wrap"><div class="rebuild" data-color="img/{color}.jpg" data-blue="img/bp-{blue}.jpg">
-<div class="rb-stick"><div class="rb-head"><div><div class="eyebrow">Scroll to build</div><h2 style="margin-top:8px">{title}</h2><p style="color:var(--mute);max-width:46ch;margin-top:8px">{sub}</p></div>
-<div class="rb-m"><b class="rb-month">0</b><small>months in</small></div></div>
-<canvas></canvas><div class="rb-stages"><span>Plan</span><span>Foundation</span><span>Frame</span><span>Roof</span><span>Finish</span></div><div class="rb-bar"><i></i></div></div></div></div></section>"""
-
-WALK = [('modern-3storey', 'From the street', 'Curb appeal first. Wood accents and clean lines.', 50, 99),
-        ('interior-1', 'The entry', 'A bright, open way in.', 50, 85),
-        ('great-room', 'The great room', 'Tall ceilings, big windows, room to live.', 26, 59),
-        ('walnut-kitchen', 'The kitchen', 'Custom cabinets built to the owner\'s taste.', 74, 59),
-        ('stair-2', 'The staircase', 'Open treads, custom railing.', 50, 33),
-        ('ensuite', 'The ensuite', 'Soaker, glass shower, his and her vanities.', 20, 21),
-        ('fm-4', 'The deck', 'Space outside that feels like another room.', 80, 21)]
-ROOMS = [(0, 97, 100, 3, 'Street'), (36, 74, 28, 22, 'Entry'), (4, 46, 44, 26, 'Great room'), (52, 46, 44, 26, 'Kitchen'), (40, 22, 20, 22, 'Stairs'), (4, 4, 32, 34, 'Ensuite'), (64, 4, 32, 34, 'Deck')]
-
-def walk_block():
-    fr = ''.join(f'<div class="wf" data-name="{n}" data-cap="{c}" data-x="{x}" data-y="{y}"><img src="img/{f}.jpg" alt="{n}" loading="lazy"></div>' for f, n, c, x, y in WALK)
-    rm = ''.join(f'<div class="wroom" style="left:{l}%;top:{t}%;width:{w}%;height:{h}%">{n if h>6 else ""}</div>' for l, t, w, h, n in ROOMS)
-    return f"""<section style="padding:0"><div class="wrap"><div class="walk"><div class="w-stick">
-<div class="w-view">{fr}<div class="w-ui"><div class="wname"></div><div class="wcap"></div><div class="wbar"><i></i></div></div></div>
-<div class="plan"><h5>Walk the plan</h5><div class="pf">{rm}<div class="wdot" style="left:50%;top:99%"></div></div><p style="font-size:.72rem;color:var(--mute);margin-top:10px">Photos are from different Blumer projects, shown as one walk.</p></div>
-</div></div></div></section>"""
 
 def inject(fn, marker, html, before=True):
     s = open(fn).read()
@@ -32,9 +9,7 @@ def inject(fn, marker, html, before=True):
     s = s.replace(marker, (html + marker) if before else (marker + html), 1)
     open(fn, 'w').write(s)
 
-# ---------- index + work injections ----------
-inject('index.html', '<div class="marq">', rebuild_block('modern-3storey', 'modern-3storey', 'Watch a Blumer home <em>go up.</em>', 'Blueprint to finished home as you scroll. This is how Steve runs a build: plan, foundation, frame, roof, finish.') + walk_block())
-inject('work.html', '<section style="padding-top:0"><div class="wrap"><div class="head reveal"><div class="eyebrow">Project stories</div>', walk_block())
+# No injected animation sections - removed per Ariana's request
 
 # ---------- services ----------
 ICON = {
@@ -94,7 +69,6 @@ cards = ''.join(f'<a class="scard reveal" href="service-{k}.html"><svg viewBox="
 page('services.html', 'Services | Blumer Homes Calgary', 'Custom homes, infill and duplexes, townhomes and multi-unit, renovations and additions, commercial builds and Fort McMurray rebuilds by Blumer Homes.', f"""
 <section class="phero"><div class="wrap"><div class="crumb"><a href="index.html">Home</a> / Services</div><div class="eyebrow">What Steve builds</div><h1>Seven ways to <em>get built.</em></h1><p>Same trades, same supervisors, same builder's cost. Pick the kind of project and see how it works.</p></div></section>
 <section style="padding-top:10px"><div class="wrap"><div class="sgrid">{cards}</div></div></section>
-{rebuild_block('traditional', 'traditional', 'Every project goes up <em>the same way.</em>', 'Plan, foundation, frame, roof, finish. Steve manages each stage.')}
 <section style="padding-top:0"><div class="wrap"><div class="head reveal"><div class="eyebrow">Landowners &amp; investors</div><h2>Got land for <em>townhomes or multi-family?</em></h2><p style="color:var(--mute)">Steve manages larger residential projects end to end. <a href="townhomes-multi-family.html">See the Townhomes &amp; Multi-Family page</a> for how the PM fee works on bigger builds.</p></div></div></section>
 <section><div class="wrap two"><div class="reveal"><div class="eyebrow">Service area</div><h2 style="margin:10px 0 14px">Calgary first. <em>Alberta for the right project.</em></h2><p style="color:var(--mute)">Inner-city Calgary is home base. Larger projects elsewhere in Alberta, like Fort McMurray.</p><a class="btn btn-dark" style="margin-top:18px" href="areas.html">See areas</a></div>{MAP('Calgary, Alberta', 9)}</div></section>{CTA}""")
 
