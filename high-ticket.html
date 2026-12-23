@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Blumer Homes · High-Ticket Projects</title>
+  <style>
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    :root{
+      --ink:#233932;
+      --paper:#faf9f6;
+      --brass:#926233;
+      --line:#203d311c;
+      --low:#5d6862;
+      --pad:clamp(18px,3.2vw,64px);
+      --top:max(20px,env(safe-area-inset-top));
+      --bt:max(18px,env(safe-area-inset-bottom));
+      --ease:cubic-bezier(.2,.7,.1,1);
+      --moti:40s to 95s;
+    }
+    body{
+      font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      color:var(--ink);
+      background:var(--paper);
+      overscroll-behavior:none;
+      user-select:none;
+      -webkit-user-select:none;
+      margin:0;
+    }
+    img{max-width:100%;height:auto;display:block;}
+    button{
+      border:none;
+      outline-offset:3px;
+      cursor:pointer;
+      gap:8px;
+      justify-content:center;
+      color:inherit;
+      font:inherit;
+      font-weight:550;
+      letter-spacing:-.012em;
+      white-space:nowrap;
+      touch-action:manipulation;
+      background:transparent;
+      padding:0;
+      height:44px;
+      transition:color .18s,background-color .18s,box-shadow .18s;border-radius:12px;
+    }
+    button:focus-visible{outline:2px solid #ac774d;}
+    button:disabled{opacity:.33;cursor:default;}
+    svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none;}
+    .round{width:44px;border-radius:50%;border:1px solid #2339322b;background:#ffffff61;}
+    .primary{
+      background:var(--ink);
+      color:white;
+      padding:0 21px;
+      border-radius:24px;
+      box-shadow:0 3px 6px #23393216;
+      gap:10px;
+      height:46px;
+    }
+    .primary svg{width:17px;height:17px;}
+    .pill{
+      display:inline-block;
+      background:var(--brass);
+      color:white;
+      padding:2px 6px;
+      border-radius:12px;
+      font-size:10px;
+      font-weight:600;
+      margin-top:4px;
+    }
+    a{
+      color:var(--ink);
+      text-decoration:none;
+    }
+    a.tel{
+      color:var(--ink);
+    }
+    /* Header/nav matching the review site */
+    header{
+      justify-content:space-between;
+      padding:var(--top) var(--pad) 10px;
+      gap:12px;
+      display:flex;
+      align-items:center;
+    }
+    .brand{gap:16px;min-width:0;display:flex;align-items:center;}
+    .mark{width:49px;color:var(--ink);}
+    .mark svg{width:100%;height:auto;}
+    h1,h2{
+      font:normal clamp(24px,2.3vw,36px)/1.1 Georgia,'Times New Roman',serif;
+      letter-spacing:-.04em;
+      margin:0;
+    }
+    .sub{
+      font-size:10px;
+      letter-spacing:.17em;
+      text-transform:uppercase;
+      color:var(--brass);
+      font-weight:650;
+      margin-top:6px;
+    }
+    .actions{gap:10px;display:flex;align-items:center;}
+    footer{
+      padding:10px var(--pad) var(--bt);
+      display:grid;
+      gap:17px;
+      border-top:1px solid #ddd;
+      text-align:center;
+    }
+    /* Hero - cinematic opener */
+    .hero{
+      position:relative;
+      height:60vh;
+      min-height:300px;
+      background:#000;
+      overflow:hidden;
+    }
+    .hero-img{
+      position:absolute;
+      inset:0;
+      background-size:cover;
+      background-position:center;
+      background-blend-mode:overlay;
+    }
+    .hero-content{
+      position:absolute;
+      bottom:0;
+      left:0;
+      right:0;
+      padding:var(--pad);
+      color:white;
+    }
+    .hero-content h1{
+      font-size:clamp(32px,6vw,48px);
+      line-height:1.1;
+      margin:0 0 8px;
+    }
+    .hero-content p{
+      font-size:clamp(14px,2vw,16px);
+      margin:0;
+    }
+    /* Scroll walkthrough - video scrubbed by scroll */
+    .walkthrough{
+      position:relative;
+      padding:40px 0;
+      overflow:hidden;
+    }
+    .walkthrough-pill{
+      display:inline-block;
+      background:#233932;
+      color:#fff;
+      padding:4px 10px;
+      border-radius:20px;
+      font-size:11px;
+      font-weight:600;
+      margin-bottom:10px;
+      letter-spacing:.04em;
+    }
+    .walkthrough-sticky{
+      position:sticky;
+      top:80px;
+      height:calc(180px * 1px);
+      max-width:1024px;
+      margin:0 auto;
+      border-radius:8px;
+      overflow:hidden;
+      background:#1a1a1a;
+      box-shadow:0 4px 24px rgba(0,0,0,0.15);
+    }
+    @media(max-width:768px){
+      .walkthrough-sticky{
+        top:70px;
+        height:calc(360px * 1px);
+        max-width:640px;
+      }
+    }
+    .walkthrough-video{
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      display:block;
+      background:#1a1a1a;
+    }
+    .walkthrough-spacer{
+      width:1px;
+      height:calc(180 * 12vh);
+      min-height:300vh;
+    }
+    @media(max-width:768px){
+      .walkthrough-spacer{
+        height:calc(180 * 18vh);
+        min-height:400vh;
+      }
+    }
+    .walkthrough-caption{
+      margin-top:8px;
+      font:400 13px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      color:#666;
+      text-align:center;
+    }
+    /* Room cards */
+    .rooms-grid{
+      display:grid;
+      gap:20px;
+    }
+    @media(min-width:640px){.rooms-grid{grid-template-columns:repeat(2,1fr);}}
+    @media(min-width:1024px){.rooms-grid{grid-template-columns:repeat(3,1fr);}}
+    .room-card{
+      position:relative;
+      border-radius:8px;
+      overflow:hidden;
+      background:#1a1a1a;
+      aspect-ratio:4/3;
+    }
+    .room-card img{
+      width:100%;
+      height:100%;
+      object-fit:cover;
+    }
+    .room-card .room-info{
+      position:absolute;
+      bottom:0;
+      left:0;
+      right:0;
+      padding:12px;
+      background:rgba(0,0,0,0.7);
+      color:var(--paper);
+      font:600 13px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    .room-card .room-name{
+      font-weight:600;
+      margin-bottom:4px;
+    }
+    .room-card .room-desc{
+      font-size:12px;
+      opacity:0.9;
+    }
+    /* 3D explore button */
+    .explore-3d{
+      margin:32px auto;
+      max-width:240px;
+    }
+    /* Motion - ambient drifts */
+    .ambient-drift{
+      animation:drift var(--moti) var(--ease) infinite;
+    }
+    @keyframes drift{
+      0%{transform:translate(0,0);}
+      100%{transform:translate(20px,20px);}
+    }
+    @media(prefers-reduced-motion:reduce){
+      .ambient-drift{animation:none!important;}
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header/nav matching the review site -->
+  <header>
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 48 49" stroke-width="1.7">
+          <path d="M3 43V20L20 10l24 11v22L20 36 3 43ZM20 10v26M3 20l17 6 24-5M10 40V29l5 2v7M27 27v5m6-6v8m6-9v11"/>
+          <path stroke="#a26935" d="M20 10V1m-4 4h8"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Blumer Homes</h1>
+        <div class="sub">High-Ticket Projects</div>
+      </div>
+    </div>
+    <div class="actions">
+      <a href="tel:4039230015" class="primary" style="padding:0 21px;border-radius:24px;box-shadow:0 3px 6px #23393216;gap:10px;height:46px;color:white;">
+        Text Steve
+      </a>
+    </div>
+  </header>
+
+  <!-- Hero: cinematic opener over church exterior render -->
+  <section class="hero">
+    <div class="hero-img" style="background-image: url('church-3d/church-exterior.jpg');"></div>
+    <div class="hero-content">
+      <h1>Custom Homes &middot; Townhomes &amp; Multi-Unit &middot; Commercial</h1>
+      <p>Cinematic 3D room-by-room exploration. Book a consultation with Steve.</p>
+    </div>
+  </section>
+
+  <!-- Pinned scroll walkthrough: 45s video scrubbed by scroll -->
+  <section class="walkthrough" aria-label="Concept walkthrough">
+    <div class="walkthrough-pill">Concept rendering</div>
+    <div class="walkthrough-sticky">
+      <video
+        class="walkthrough-video"
+        poster="church-3d/church-poster.webp"
+        preload="metadata"
+        playsinline
+        muted
+        width="1024"
+        height="576"
+      >
+        <source src="church-3d/solid-rock-walkthrough.mp4" type="video/mp4">
+      </video>
+    </div>
+    <!-- Scroll progress spacer -->
+    <div class="walkthrough-spacer" aria-hidden="true"></div>
+    <p class="walkthrough-caption">Concept rendering. Interior layout is illustrative.</p>
+  </section>
+
+  <!-- Room-by-room explorer -->
+  <section class="rooms" aria-label="Room explorer">
+    <div class="container">
+      <h2 style="font:normal clamp(24px,2.3vw,36px)/1.1 Georgia,'Times New Roman',serif;letter-spacing:-.04em;margin:0 0 24px;">Room Explorer</h2>
+      <div class="rooms-grid">
+        <!-- Sanctuary -->
+        <article class="room-card" tabindex="0" role="button" aria-label="Sanctuary - concept rendering of the main worship space">
+          <img src="church-3d/sanctuary.webp" alt="Sanctuary - concept rendering" loading="lazy">
+          <div class="room-info">
+            <div class="room-name">Sanctuary</div>
+            <div class="room-desc">Main worship space — concept rendering</div>
+          </div>
+        </article>
+        <!-- Fellowship hall -->
+        <article class="room-card" tabindex="0" role="button" aria-label="Fellowship hall - concept rendering of gathering space">
+          <img src="church-3d/fellowship-hall.webp" alt="Fellowship hall - concept rendering" loading="lazy">
+          <div class="room-info">
+            <div class="room-name">Fellowship hall</div>
+            <div class="room-desc">Gathering and community space — concept rendering</div>
+          </div>
+        </article>
+        <!-- Kitchen -->
+        <article class="room-card" tabindex="0" role="button" aria-label="Kitchen - concept rendering of kitchen space">
+          <img src="church-3d/kitchen.webp" alt="Kitchen - concept rendering" loading="lazy">
+          <div class="room-info">
+            <div class="room-name">Kitchen</div>
+            <div class="room-desc">Concept rendering of kitchen layout</div>
+          </div>
+        </article>
+        <!-- Lobby -->
+        <article class="room-card" tabindex="0" role="button" aria-label="Lobby - concept rendering of entry lobby">
+          <img src="church-3d/lobby.webp" alt="Lobby - concept rendering" loading="lazy">
+          <div class="room-info">
+            <div class="room-name">Lobby</div>
+            <div class="room-desc">Concept rendering of entry lobby</div>
+          </div>
+        </article>
+        <!-- Classroom -->
+        <article class="room-card" tabindex="0" role="button" aria-label="Classroom - concept rendering of classroom space">
+          <img src="church-3d/classroom.webp" alt="Classroom - concept rendering" loading="lazy">
+          <div class="room-info">
+            <div class="room-name">Classroom</div>
+            <div class="room-desc">Concept rendering of classroom space</div>
+          </div>
+        </article>
+        <!-- Office -->
+        <article class="room-card" tabindex="0" role="button" aria-label="Office - concept rendering of office space">
+          <img src="church-3d/office.webp" alt="Office - concept rendering" loading="lazy">
+          <div class="room-info">
+            <div class="room-name">Office</div>
+            <div class="room-desc">Concept rendering of office space</div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- "Explore in 3D" button -->
+  <div class="explore-3d">
+    <a href="church-3d/index.html" class="primary" style="width:100%;padding:0 21px;border-radius:24px;box-shadow:0 3px 6px #23393216;gap:10px;height:46px;color:white;text-decoration:none;display:flex;align-items:center;justify-content:center;">
+      Explore in 3D
+    </a>
+  </div>
+
+  <!-- Footer -->
+  <footer>
+    <p>&copy; 2026 Blumer Homes. All rights reserved.</p>
+  </footer>
+
+  <script>
+    (function() {
+      'use strict';
+
+      const video = document.querySelector('.walkthrough-video');
+      const sticky = document.querySelector('.walkthrough-sticky');
+      const spacer = document.querySelector('.walkthrough-spacer');
+
+      if (!video || !sticky || !spacer) return;
+
+      // Scroll-driven video scrubbing
+      function onScroll() {
+        const rect = sticky.getBoundingClientRect();
+        const viewportHeight = window.innerHeight;
+        const spacerRect = spacer.getBoundingClientRect();
+
+        const spacerTop = spacerRect.top;
+        const stickyTop = rect.top;
+        const stickyHeight = rect.height;
+
+        const totalScroll = spacerRect.height + viewportHeight;
+        const currentScroll = viewportHeight - spacerTop;
+        let progress = Math.max(0, Math.min(1, currentScroll / totalScroll));
+
+        if (stickyTop <= 0 && stickyTop + stickyHeight >= 0) {
+          const currentTime = progress * video.duration;
+          if (Math.abs(video.currentTime - currentTime) > 0.1) {
+            video.currentTime = currentTime;
+          }
+        }
+      }
+
+      video.addEventListener('loadedmetadata', () => {
+        onScroll();
+      });
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll);
+
+      // Initial call
+      requestAnimationFrame(() => onScroll());
+    })();
+  </script>
+
+</body>
+</html>
