@@ -46,8 +46,9 @@ footer{padding:10px var(--pad) var(--bt);display:grid;gap:17px}
 #hint svg{width:18px}#hint small{font-size:10px;margin:0 2px}
 #tourStatus{font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink)}
 #tourStatus i{display:block;height:3px;width:110px;background:#d3d7d0;border-radius:4px;overflow:hidden}
+#progress{display:block;height:100%;background:var(--brass);transition:width .4s}
 .rail{position:relative;min-width:0;background:#fffe;box-shadow:0 4px 22px #25241808;overflow:hidden;border-radius:20px}
-#stops{flex:auto;min-width:0;padding:7px;gap:4px;overflow:auto;scroll-padding:10px;overscroll-behavior-x:contain}
+#stops{flex:auto;min-width:0;padding:7px;gap:4px;overflow:auto;scrollbar-width:none;scroll-padding:10px;overscroll-behavior-x:contain}
 #stops::-webkit-scrollbar{display:none}#stops button{flex:1 0 auto;height:47px;padding:0 clamp(12px,1.1vw,22px);font-size:13px;gap:8px}
 #stops svg{height:17px;width:17px}
 .arrow{flex:none;width:37px;height:48px;border-radius:0;border-left:1px solid var(--line)}
@@ -57,7 +58,10 @@ dialog{position:fixed;margin:auto;border:1px solid var(--line);width:min(440px,9
 dialog::backdrop{background:#17292255}dialog h2{font-size:29px;line-height:1.3;margin:4px 0 18px}dialog p{color:#485950;line-height:1.6}#closeInfo{float:right}dialog .sub{margin-top:26px}
 @media(max-width:1000px){#hint,#tourStatus{position:static;transform:none}#hint{font-size:12px;gap:5px}.switch button{padding:0 11px}}
 @media(max-width:800px){#hint{display:none}#tourStatus{position:absolute;left:50%;transform:translateX(-50%);top:-35px;padding:5px 12px;background:#fff;border-radius:16px;font-size:12px}footer{gap:11px}.sub{font-size:9px}.brand{gap:11px}.mark{width:39px}#stops button{height:44px}}
-@media(max-width:600px){:root{--pad:14px}header{gap:6px;padding-bottom:5px}.mark{width:29px}.brand{gap:8px}h1{font-size:clamp(18px,4.9vw,24px);max-width:220px}.sub{letter-spacing:.105em;font-size:8px;margin-top:4px}.actions{gap:5px}.primary{padding:0 13px;height:42px;font-size:12px;gap:6px}.primary svg{width:14px}.round{width:36px;height:40px;border:none;background:none}.switch button{padding:0 10px;font-size:12px;height:38px}.tools button{width:35px;height:38px}.tools,.switch{gap:0;padding:3px}.sep{margin:0 1px}#stops{padding:5px;gap:2px}.rail{border-radius:16px}.arrow{width:32px}#hint{display:flex;position:absolute;left:50%;transform:translateX(-50%);top:-32px;gap:7px}.row{position:absolute;top:50%;left:var(--pad);right:var(--pad);transform:translateY(-50%);pointer-events:none}.switch,.tools{flex-direction:column;pointer-events:auto}.tools button{width:34px}.sep{height:1px;width:20px;border:0;background:var(--line)}.switch button{width:66px;font-size:11px;padding:0}#tourStatus{position:absolute;left:50%;transform:translateX(-50%);top:min(-35px,-12vh);background:#fff;padding:3px 8px;border-radius:14px}}
+@media(max-width:600px){:root{--pad:14px}header{gap:6px;padding-bottom:5px}.mark{width:29px}.brand{gap:8px}h1{font-size:clamp(18px,4.9vw,24px);max-width:220px}.sub{letter-spacing:.105em;font-size:8px;margin-top:4px}.actions{gap:5px}.primary{padding:0 13px;height:42px;font-size:12px;gap:6px}.primary svg{width:14px}.round{width:36px;height:40px;border:none;background:none}.switch button{padding:0 10px;font-size:12px;height:38px}.tools button{width:35px;height:38px}.tools,.switch{gap:0;padding:3px}.sep{margin:0 1px}#stops{padding:5px;gap:2px}.rail{border-radius:16px}.arrow{width:32px}#hint{display:flex;position:absolute;left:50%;transform:translateX(-50%);top:-32px;gap:7px}.row{margin-top:35px}#caption{font-size:13px}#stops button{padding:0 11px}}
+@media(max-width:420px){.mark{display:none}.switch button{padding:0 9px}h1{max-width:205px}.sub{letter-spacing:.07em}.tools button{width:33px}}
+@media(max-width:370px){:root{--pad:9px}.switch button{padding:0 6px}.actions{gap:0}.primary{padding:0 10px}.tools button{width:30px}.sub{letter-spacing:0;font-size:7px}}
+@media(max-height:540px) and (orientation:landscape){:root{--pad:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));--top:5px;--bt:max(6px,env(safe-area-inset-bottom))}header{padding-bottom:1px}h1{font-size:21px}.sub,#hint,.mark{display:none}.primary,.round{height:36px;font-size:12px}footer{padding-top:0;gap:0}#stops button,.arrow{height:36px}#stops{padding:4px}.row{position:absolute;top:50%;left:var(--pad);right:var(--pad);transform:translateY(-50%);pointer-events:none}.switch,.tools{flex-direction:column;pointer-events:auto}.tools button{width:34px}.sep{height:1px;width:20px;border:0;background:var(--line)}.switch button{width:66px;font-size:11px;padding:0}#tourStatus{position:absolute;left:50%;transform:translateX(-50%);top:min(-35px,-12vh);background:#fff;padding:3px 8px;border-radius:14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -181,9 +185,8 @@ function wall(axis,f,lo,hi,holes=[],side=0){
  if(y<=3&&Y>3)bar(a,b,2.95,3.06,iron,outside,.18);
  for(let u=Math.ceil(a+.1);u<b-.06;u+=1){
  bar(u-.03,u+.03,Math.max(y,3),Y,0xd2d2cd,side*(t/2+.03),.05);
- bar(u-.05,u+.05,y,Math.min(Y,3),iron,side*(t/2+.11),.05)
- }
-}
+ bar(u-.05,u+.05,y,Math.min(Y,3),iron,side*(t/2+.11),.05);
+ }}
  const shadow=(a,b)=>{if(b>a){const r=t*.42;for(const [blur,o] of [[3.6,.68],[1.34,.54]])hor?shade(a,f-r,b,f+r,blur,o,.15,-.08):shade(f-r,a,f+r,b,blur,o,.15,-.08)}};
  let end=lo;
  for(const [m,width,kind] of holes){
@@ -219,7 +222,6 @@ prevBtn.onclick=()=>stopsEl.scrollBy({left:-stopsEl.clientWidth*0.9,behavior:'sm
 nextBtn.onclick=()=>stopsEl.scrollBy({left:stopsEl.clientWidth*0.9,behavior:'smooth'});
 let currentMode=2,currentStop=null,tourIndex=0,tourTimer=null,tourPaused=false,animating=false;
 const modeBtns=$$('button[data-mode]');
-const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setMode(m){
  currentMode=m;
  modeBtns.forEach(b=>b.classList.toggle('selected',+b.dataset.mode===m));
@@ -235,7 +237,7 @@ function goToStop(idx,animate=true){
  stopBtns.forEach((b,i)=>b.classList.toggle('selected',i===idx));
  const camPos=new V(...s.cam.pos),camTgt=new V(...s.cam.tgt);
  const startPos=cam.position.clone(),startTgt=controls.target.clone();
- const dur=animate&&!prefersReduced?900:0,start=performance.now();
+ const dur=animate?900:0,start=performance.now();
  function step(now){
  const t=dur?Math.min(1,(now-start)/dur):1;
  const e=1-Math.pow(1-t,3);
@@ -251,11 +253,11 @@ $('home').onclick=()=>{currentStop=null;stopBtns.forEach(b=>b.classList.remove('
 let tourRunning=false;
 function tourNext(){
  if(tourIndex>=stops.length){tourIndex=0;tourRunning=false;$('walk').innerHTML=icon('play')+'Walk through';$('end').hidden=true;$('tourStatus').hidden=true;return;}
- goToStop(tourIndex,!prefersReduced);
+ goToStop(tourIndex);
  $('counter').textContent=`${tourIndex+1}/${stops.length}`;
  $('progress').style.width=`${(tourIndex+1)/stops.length*100}%`;
  tourIndex++;
- if(!prefersReduced)tourTimer=setTimeout(tourNext,8000);
+ tourTimer=setTimeout(tourNext,8000);
 }
 $('walk').onclick=()=>{
  if(tourRunning){
@@ -279,10 +281,10 @@ function updateCaption(){
  let txt='';
  if(currentStop!==null)txt=stops[currentStop].name+' - concept rendering';
  if(txt!==lastCaption){
-  const cap=$('caption');
-  cap.textContent=txt;
-  cap.classList.toggle('show',!!txt);
-  lastCaption=txt;
+ const cap=$('caption');
+ cap.textContent=txt;
+ cap.classList.toggle('show',!!txt);
+ lastCaption=txt;
  }
 }
 const controls=new T.OrbitControls(cam,renderer.domElement);
