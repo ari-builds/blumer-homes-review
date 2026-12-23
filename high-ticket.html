@@ -435,6 +435,17 @@
 
       if (!video || !sticky || !spacer) return;
 
+      // Respect prefers-reduced-motion: if set, show poster only, disable scrubbing
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (prefersReduced) {
+        if (video) video.style.display = 'none';
+        if (sticky) sticky.style.display = 'none';
+        if (spacer) spacer.style.display = 'none';
+        // Show the poster image concept-rendering pill instead
+        return;
+      }
+
       // Scroll-driven video scrubbing
       function onScroll() {
         const rect = sticky.getBoundingClientRect();
