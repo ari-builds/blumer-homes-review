@@ -279,7 +279,7 @@ document.addEventListener('keydown',e=>{
 let lastCaption='';
 function updateCaption(){
  let txt='';
- if(currentStop!==null)txt=stops[currentStop].name+' — concept rendering';
+ if(currentStop!==null)txt=stops[currentStop].name+' - concept rendering';
  if(txt!==lastCaption){
  const cap=$('caption');
  cap.textContent=txt;
