@@ -76,6 +76,7 @@
     a.tel{
       color:var(--ink);
     }
+    /* Header/nav matching the review site */
     header{
       justify-content:space-between;
       padding:var(--top) var(--pad) 10px;
@@ -104,6 +105,7 @@
       padding:10px var(--pad) var(--bt);
       display:grid;
       gap:17px;
+      border-top:1px solid #ddd;
       text-align:center;
     }
     /* Hero - cinematic opener */
@@ -252,7 +254,6 @@
     }
   </style>
 </head>
-
 <body>
 
   <!-- Header/nav matching the review site -->
@@ -289,28 +290,14 @@
   <section class="walkthrough" aria-label="Concept walkthrough">
     <div class="walkthrough-pill">Concept rendering</div>
     <div class="walkthrough-sticky">
-      <canvas class="walkthrough-canvas" aria-hidden="true"></canvas>
-      <div class="walkthrough-labels" aria-live="polite"></div>
-      <div class="walkthrough-poster" hidden>
-        <img src="church-3d/church-poster.jpg" alt="Solid Rock Baptist Church concept walkthrough poster" width="1024" height="576">
-        <button class="walkthrough-play" type="button" aria-label="Play concept walkthrough">
-          <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <circle cx="32" cy="32" r="32" fill="var(--paper)" opacity="0.9"/>
-            <polygon points="26,20 44,32 26,44" fill="var(--ink)"/>
-          </svg>
-        </button>
-      </div>
-    </div>
-    <!-- Scroll progress spacer (height = frames * viewport height ratio) -->
-    <div class="walkthrough-spacer" aria-hidden="true"></div>
-    <!-- Fallback inline video (non-autoplay, muted) -->
-    <div class="walkthrough-fallback" hidden>
       <video
         class="walkthrough-video"
-        poster="church-3d/church-poster.jpg"
+        poster="church-3d/church-poster.webp"
         preload="metadata"
         playsinline
         muted
+        width="1024"
+        height="576"
       >
         <source src="church-3d/solid-rock-walkthrough.mp4" type="video/mp4">
       </video>
@@ -327,7 +314,7 @@
       <div class="rooms-grid">
         <!-- Sanctuary -->
         <article class="room-card" tabindex="0" role="button" aria-label="Sanctuary - concept rendering of the main worship space">
-          <img src="church-3d/sanctuary.jpg" alt="Sanctuary - concept rendering" loading="lazy">
+          <img src="church-3d/sanctuary.webp" alt="Sanctuary - concept rendering" loading="lazy">
           <div class="room-info">
             <div class="room-name">Sanctuary</div>
             <div class="room-desc">Main worship space — concept rendering</div>
@@ -335,7 +322,7 @@
         </article>
         <!-- Fellowship hall -->
         <article class="room-card" tabindex="0" role="button" aria-label="Fellowship hall - concept rendering of gathering space">
-          <img src="church-3d/fellowship-hall.jpg" alt="Fellowship hall - concept rendering" loading="lazy">
+          <img src="church-3d/fellowship-hall.webp" alt="Fellowship hall - concept rendering" loading="lazy">
           <div class="room-info">
             <div class="room-name">Fellowship hall</div>
             <div class="room-desc">Gathering and community space — concept rendering</div>
@@ -343,7 +330,7 @@
         </article>
         <!-- Kitchen -->
         <article class="room-card" tabindex="0" role="button" aria-label="Kitchen - concept rendering of kitchen space">
-          <img src="church-3d/kitchen.jpg" alt="Kitchen - concept rendering" loading="lazy">
+          <img src="church-3d/kitchen.webp" alt="Kitchen - concept rendering" loading="lazy">
           <div class="room-info">
             <div class="room-name">Kitchen</div>
             <div class="room-desc">Concept rendering of kitchen layout</div>
@@ -351,7 +338,7 @@
         </article>
         <!-- Lobby -->
         <article class="room-card" tabindex="0" role="button" aria-label="Lobby - concept rendering of entry lobby">
-          <img src="church-3d/lobby.jpg" alt="Lobby - concept rendering" loading="lazy">
+          <img src="church-3d/lobby.webp" alt="Lobby - concept rendering" loading="lazy">
           <div class="room-info">
             <div class="room-name">Lobby</div>
             <div class="room-desc">Concept rendering of entry lobby</div>
@@ -359,7 +346,7 @@
         </article>
         <!-- Classroom -->
         <article class="room-card" tabindex="0" role="button" aria-label="Classroom - concept rendering of classroom space">
-          <img src="church-3d/classroom.jpg" alt="Classroom - concept rendering" loading="lazy">
+          <img src="church-3d/classroom.webp" alt="Classroom - concept rendering" loading="lazy">
           <div class="room-info">
             <div class="room-name">Classroom</div>
             <div class="room-desc">Concept rendering of classroom space</div>
@@ -367,7 +354,7 @@
         </article>
         <!-- Office -->
         <article class="room-card" tabindex="0" role="button" aria-label="Office - concept rendering of office space">
-          <img src="church-3d/office.jpg" alt="Office - concept rendering" loading="lazy">
+          <img src="church-3d/office.webp" alt="Office - concept rendering" loading="lazy">
           <div class="room-info">
             <div class="room-name">Office</div>
             <div class="room-desc">Concept rendering of office space</div>
@@ -379,7 +366,7 @@
 
   <!-- "Explore in 3D" button -->
   <div class="explore-3d">
-    <button class="primary" style="width:100%;padding:0 21px;border-radius:24px;box-shadow:0 3px 6px #23393216;gap:10px;height:46px;" onclick="window.location.href='church-3d/index.html'">
+    <a href="church-3d/index.html" class="primary" style="width:100%;padding:0 21px;border-radius:24px;box-shadow:0 3px 6px #23393216;gap:10px;height:46px;color:white;text-decoration:none;display:flex;align-items:center;justify-content:center;">
       Explore in 3D
     </a>
   </div>
@@ -393,30 +380,7 @@
     (function() {
       'use strict';
 
-      // Configuration
-      const CONFIG = {
-        frameCount: 180,           // Total frames in 45s sequence at ~4fps
-        frameWidth: 1024,
-        frameHeight: 576,
-        mobileFrameWidth: 640,
-        mobileFrameHeight: 360,
-        frameDir: 'church-3d/',       // Directory with frame WebPs
-        poster: 'church-3d/church-poster.webp',
-        video: 'church-3d/solid-rock-walkthrough.mp4',
-        // Room labels: { frame: startFrame, endFrame, text, camera }
-        rooms: [
-          { start: 0,   end: 35,  text: 'Sanctuary',   camera: 'sanctuary' },
-          { start: 36,  end: 70,  text: 'Fellowship hall', camera: 'fellowship' },
-          { start: 71,  end: 110, text: 'Kitchen', camera: 'kitchen' },
-          { start: 111, end: 145, text: 'Lobby', camera: 'lobby' },
-          { start: 146, end: 179, text: 'Classroom', camera: 'classroom' },
-          { start: 180, end: 210, text: 'Office', camera: 'office' }
-        ]
-      };
-
-      // Initialize elements
-      const canvas = document.querySelector('.walkthrough-canvas');
-      const labelsEl = document.querySelector('.walkthrough-labels');
+      const video = document.querySelector('.walkthrough-video');
       const sticky = document.querySelector('.walkthrough-sticky');
       const spacer = document.querySelector('.walkthrough-spacer');
 
