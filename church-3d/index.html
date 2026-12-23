@@ -1,447 +1,320 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Solid Rock Baptist Church · 3D Model</title>
-  <style>
-    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-    :root{
-      --ink:#233932;
-      --paper:#faf9f6;
-      --brass:#926233;
-      --line:#203d311c;
-      --low:#5d6862;
-      --pad:clamp(18px,3.2vw,64px);
-      --top:max(20px,env(safe-area-inset-top));
-      --bt:max(18px,env(safe-area-inset-bottom));
-      --ease:cubic-bezier(.2,.7,.1,1);
-      --moti:40s to 95s;
-    }
-    body{
-      font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-      overscroll-behavior:none;
-      user-select:none;
-      -webkit-user-select:none;
-      margin:0;
-    }
-    img{max-width:100%;height:auto;display:block;}
-    button{
-      border:none;
-      outline-offset:3px;
-      cursor:pointer;
-      gap:8px;
-      justify-content:center;
-      color:inherit;
-      font:inherit;
-      font-weight:550;
-      letter-spacing:-.012em;
-      white-space:nowrap;
-      touch-action:manipulation;
-      background:transparent;
-      padding:0;
-      height:44px;
-      transition:color .18s,background-color .18s,box-shadow .18s;border-radius:12px;
-    }
-    button:focus-visible{outline:2px solid #ac774d;}
-    button:disabled{opacity:.33;cursor:default;}
-    svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none;}
-    .round{width:44px;border-radius:50%;border:1px solid #2339322b;background:#ffffff61;}
-    .primary{
-      background:var(--ink);
-      color:white;
-      padding:0 21px;
-      border-radius:24px;
-      box-shadow:0 3px 6px #23393216;
-      gap:10px;
-      height:46px;
-    }
-    .primary svg{width:17px;height:17px;}
-    .pill{
-      display:inline-block;
-      background:var(--brass);
-      color:white;
-      padding:2px 6px;
-      border-radius:12px;
-      font-size:10px;
-      font-weight:600;
-      margin-top:4px;
-    }
-    a{
-      color:var(--ink);
-      text-decoration:none;
-    }
-    a.tel{
-      color:var(--ink);
-    }
-    header{
-      justify-content:space-between;
-      padding:var(--top) var(--pad) 10px;
-      gap:12px;
-    }
-    .brand{gap:16px;min-width:0;}
-    .mark{width:49px;color:var(--ink);}
-    .mark svg{width:100%;height:auto;}
-    h1,h2{
-      font:normal clamp(24px,2.3vw,36px)/1.1 Georgia,'Times New Roman',serif;
-      letter-spacing:-.04em;
-      margin:0;
-    }
-    .sub{
-      font-size:10px;
-      letter-spacing:.17em;
-      text-transform:uppercase;
-      color:var(--brass);
-      font-weight:650;
-      margin-top:6px;
-    }
-    .actions{gap:10px;}
-    footer{
-      padding:10px var(--pad) var(--bt);
-      display:grid;
-      gap:17px;
-      text-align:center;
-    }
-    /* 3D viewer container */
-    #splash{
-      position:absolute;
-      inset:0;
-      background:radial-gradient(ellipse at 47% 42%,#fffefa 0%,#f6f5f0 65%,#edeee9 100%);
-      z-index:100;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      transition:opacity .5s ease,visibility .5s ease;
-    }
-    #splash.hidden{
-      opacity:0;
-      visibility:hidden;
-    }
-    #stage{
-      position:relative;
-      min-height:0;
-      flex:1;
-      overflow:hidden;
-      touch-action:none;
-      cursor:grab;
-    }
-    #stage.drag{cursor:grabbing;}
-    canvas{
-      display:block;
-      position:absolute;
-      inset:0;
-      width:100%;
-      height:100%;
-      touch-action:none;
-    }
-    /* Poster/tap area */
-    #poster{
-      position:absolute;
-      inset:0;
-      display:flex;
-      flex-direction:column;
-      align-items:center;
-      justify-content:center;
-      text-align:center;
-      z-index:50;
-    }
-    #poster img{
-      max-width:90%;
-      height:auto;
-      border-radius:12px;
-      margin-bottom:24px;
-    }
-    #poster h2{
-      font:normal clamp(24px,2.3vw,36px)/1.1 Georgia,'Times New Roman',serif;
-      letter-spacing:-.04em;
-      margin:8px 0 0;
-      color:var(--ink);
-    }
-    #poster p{
-      font-size:14px;
-      color:var(--low);
-      margin:8px 0 0;
-    }
-    .tap-instruction{
-      font:600 14px/1.4 Inter,system-ui,sans-serif;
-      color:var(--low);
-      margin-top:16px;
-    }
-    /* Controls UI */
-    .controls{
-      position:absolute;
-      top:20px;
-      left:20px;
-      z-index:200;
-      display:flex;
-      flex-direction:column;
-      gap:8px;
-    }
-    .control-btn{
-      background:rgba(250,249,246,0.9);
-      border:1px solid var(--line);
-      border-radius:8px;
-      padding:8px 12px;
-      font-size:12px;
-      color:var(--ink);
-    }
-    .control-btn:hover{background:#e2e2e2;}
-    .info{
-      position:absolute;
-      bottom:20px;
-      left:20px;
-      z-index:200;
-      font-size:12px;
-      color:var(--low);
-    }
-    @media(prefers-reduced-motion:reduce){
-      #stage{cursor:default;}
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f8f7f3">
+<title>Solid Rock Baptist Church · Interactive model</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--ink:#233932;--paper:#faf9f6;--brass:#926233;--line:#203d311c;--low:#5d6862;--pad:clamp(18px,3.2vw,64px);--top:max(20px,env(safe-area-inset-top));--bt:max(18px,env(safe-area-inset-bottom))}
+body{margin:0;font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper);overscroll-behavior:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#app{height:100vh;height:100dvh;position:relative;display:flex;flex-direction:column;background:radial-gradient(ellipse at 47% 42%,#fffefa 0%,#f6f5f0 65%,#edeee9 100%);isolation:isolate}
+header,.brand,.actions,.row,.switch,.tools,button,.mark,.rail,#stops,#hint,#tourStatus{display:flex;align-items:center}
+header{justify-content:space-between;padding:var(--top) var(--pad) 10px;gap:12px}
+.brand{gap:16px;min-width:0}.mark{width:49px;color:var(--ink)}.mark svg{width:100%;height:auto}
+h1,h2{font:normal clamp(24px,2.3vw,36px)/1.1 Georgia,'Times New Roman',serif;letter-spacing:-.04em;margin:0}
+.sub{font-size:10px;letter-spacing:.17em;text-transform:uppercase;color:var(--brass);font-weight:650;margin-top:6px}
+.actions{gap:10px}button{border:none;outline-offset:3px;cursor:pointer;gap:8px;justify-content:center;color:inherit;font:inherit;font-weight:550;letter-spacing:-.012em;white-space:nowrap;touch-action:manipulation;background:transparent;padding:0;height:44px;transition:color .18s,background-color .18s,box-shadow .18s;border-radius:12px}
+button:focus-visible{outline:2px solid #ac774d}button:disabled{opacity:.33;cursor:default}
+svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.round{width:44px;border-radius:50%;border:1px solid #2339322b;background:#ffffff61}
+.primary,.selected{background:var(--ink);color:white}
+.primary{padding:0 21px;border-radius:24px;box-shadow:0 3px 6px #23393216;gap:10px;height:46px}
+.primary svg{width:17px;height:17px}
+.pill{display:inline-block;background:var(--brass);color:white;padding:2px 6px;border-radius:12px;font-size:11px;font-weight:600;margin-top:4px}
+.model-pill{position:absolute;top:12px;left:12px;z-index:3;margin:0;padding:5px 10px;font-size:11px;letter-spacing:.02em;box-shadow:0 2px 8px #1f211c22;pointer-events:none}
+@media(hover:hover){button:not(:disabled):hover{background-color:#e8eae4}.primary:hover,button.selected:hover{background:#375449}}
+#stage{position:relative;min-height:0;flex:1;overflow:hidden;touch-action:none;cursor:grab;outline:none}
+#stage.drag{cursor:grabbing}canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#caption{position:absolute;opacity:0;pointer-events:none;bottom:calc(72% + 16px);left:50%;transform:translate(-50%,6px);z-index:1;border-radius:20px;padding:8px 16px;white-space:nowrap;box-shadow:0 2px 14px #1f211c23;background:#fffffff5;border:1px solid #ffffffb0;font-size:14px;font-weight:600;transition:opacity .42s,transform .42s}
+#caption:before{content:'';position:absolute;height:21px;width:1px;left:50%;top:100%;background:white;box-shadow:1px 0 2px #0002}
+#caption:after{content:'';position:absolute;width:7px;height:7px;left:calc(50% - 3.5px);top:calc(100% + 19px);background:white;box-shadow:0 0 0 4px #ffffff52;border-radius:50%}
+#caption.show{opacity:1;transform:translate(-50%,0)}
+#loading{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:16px;font-size:14px;pointer-events:none;color:var(--low);text-align:center;padding:24px}
+#loading:before{content:'';width:25px;height:25px;border-radius:50%;border:2px solid #193a3120;border-top-color:var(--ink);animation:spin 1s linear infinite}
+#loading.failed:before{display:none}@keyframes spin{to{transform:rotate(1turn)}}
+footer{padding:10px var(--pad) var(--bt);display:grid;gap:17px}
+.row{justify-content:space-between;gap:8px;position:relative}
+.switch,.tools,.rail{border:1px solid var(--line);box-shadow:0 3px 10px #34290806;background:#ffffffad;border-radius:15px}
+.switch,.tools{gap:2px;padding:4px}
+.switch button{height:36px;padding:0 15px;border-radius:10px;font-size:13px;color:var(--low)}
+.switch button.selected{color:#fff}
+.tools button{height:36px;width:39px;border-radius:10px}
+.sep{height:18px;border-left:1px solid var(--line);margin:0 3px}
+#hint,#tourStatus{gap:9px;font-size:13px;color:var(--low);position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#hint svg{width:18px}#hint small{font-size:10px;margin:0 2px}
+#tourStatus{font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink)}
+#tourStatus i{display:block;height:3px;width:110px;background:#d3d7d0;border-radius:4px;overflow:hidden}
+#progress{display:block;height:100%;background:var(--brass);transition:width .4s}
+.rail{position:relative;min-width:0;background:#fffe;box-shadow:0 4px 22px #25241808;overflow:hidden;border-radius:20px}
+#stops{flex:auto;min-width:0;padding:7px;gap:4px;overflow:auto;scrollbar-width:none;scroll-padding:10px;overscroll-behavior-x:contain}
+#stops::-webkit-scrollbar{display:none}#stops button{flex:1 0 auto;height:47px;padding:0 clamp(12px,1.1vw,22px);font-size:13px;gap:8px}
+#stops svg{height:17px;width:17px}
+.arrow{flex:none;width:37px;height:48px;border-radius:0;border-left:1px solid var(--line)}
+#prev{border-left:none;border-right:1px solid var(--line)}
+[hidden]{display:none!important}
+dialog{position:fixed;margin:auto;border:1px solid var(--line);width:min(440px,92vw);padding:28px;color:var(--ink);background:var(--paper);border-radius:24px;box-shadow:0 20px 50px #142e2520}
+dialog::backdrop{background:#17292255}dialog h2{font-size:29px;line-height:1.3;margin:4px 0 18px}dialog p{color:#485950;line-height:1.6}#closeInfo{float:right}dialog .sub{margin-top:26px}
+@media(max-width:1000px){#hint,#tourStatus{position:static;transform:none}#hint{font-size:12px;gap:5px}.switch button{padding:0 11px}}
+@media(max-width:800px){#hint{display:none}#tourStatus{position:absolute;left:50%;transform:translateX(-50%);top:-35px;padding:5px 12px;background:#fff;border-radius:16px;font-size:12px}footer{gap:11px}.sub{font-size:9px}.brand{gap:11px}.mark{width:39px}#stops button{height:44px}}
+@media(max-width:600px){:root{--pad:14px}header{gap:6px;padding-bottom:5px}.mark{width:29px}.brand{gap:8px}h1{font-size:clamp(18px,4.9vw,24px);max-width:220px}.sub{letter-spacing:.105em;font-size:8px;margin-top:4px}.actions{gap:5px}.primary{padding:0 13px;height:42px;font-size:12px;gap:6px}.primary svg{width:14px}.round{width:36px;height:40px;border:none;background:none}.switch button{padding:0 10px;font-size:12px;height:38px}.tools button{width:35px;height:38px}.tools,.switch{gap:0;padding:3px}.sep{margin:0 1px}#stops{padding:5px;gap:2px}.rail{border-radius:16px}.arrow{width:32px}#hint{display:flex;position:absolute;left:50%;transform:translateX(-50%);top:-32px;gap:7px}.row{margin-top:35px}#caption{font-size:13px}#stops button{padding:0 11px}}
+@media(max-width:420px){.mark{display:none}.switch button{padding:0 9px}h1{max-width:205px}.sub{letter-spacing:.07em}.tools button{width:33px}}
+@media(max-width:370px){:root{--pad:9px}.switch button{padding:0 6px}.actions{gap:0}.primary{padding:0 10px}.tools button{width:30px}.sub{letter-spacing:0;font-size:7px}}
+@media(max-height:540px) and (orientation:landscape){:root{--pad:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));--top:5px;--bt:max(6px,env(safe-area-inset-bottom))}header{padding-bottom:1px}h1{font-size:21px}.sub,#hint,.mark{display:none}.primary,.round{height:36px;font-size:12px}footer{padding-top:0;gap:0}#stops button,.arrow{height:36px}#stops{padding:4px}.row{position:absolute;top:50%;left:var(--pad);right:var(--pad);transform:translateY(-50%);pointer-events:none}.switch,.tools{flex-direction:column;pointer-events:auto}.tools button{width:34px}.sep{height:1px;width:20px;border:0;background:var(--line)}.switch button{width:66px;font-size:11px;padding:0}#tourStatus{position:absolute;left:50%;transform:translateX(-50%);top:min(-35px,-12vh);background:#fff;padding:3px 8px;border-radius:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
 </head>
 <body>
-
-  <!-- Header/nav -->
-  <header>
-    <div class="brand">
-      <div class="mark" aria-hidden="true">
-        <svg viewBox="0 0 48 49" stroke-width="1.7">
-          <path d="M3 43V20L20 10l24 11v22L20 36 3 43ZM20 10v26M3 20l17 6 24-5M10 40V29l5 2v7M27 27v5m6-6v8m6-9v11"/>
-          <path stroke="#a26935" d="M20 10V1m-4 4h8"/>
-        </svg>
-      </div>
-      <div>
-        <h1>Blumer Homes</h1>
-        <div class="sub">Solid Rock Baptist Church</div>
-      </div>
-    </div>
-    <div class="actions">
-      <a href="tel:4039230015" class="primary" style="padding:0 21px;border-radius:24px;box-shadow:0 3px 6px #23393216;gap:10px;height:46px;color:white;">
-        Text Steve
-      </a>
-    </div>
-  </header>
-
-  <!-- Splash screen shown before 3D loads -->
-  <div id="splash">
-    <img src="solid-rock-church-poster.webp" alt="Solid Rock Baptist Church concept rendering" width="256" height="144">
-    <h2>Solid Rock Baptist Church</h2>
-    <p>Concept rendering — interior under construction</p>
-    <p class="tap-instruction">Tap to explore the 3D model</p>
-  </div>
-
-  <!-- 3D viewer stage -->
-  <div id="stage">
-    <canvas id="glcanvas" aria-hidden="true"></canvas>
-    <div class="info">Concept rendering</div>
-  </div>
-
-  <script>
-    // Configuration - relative paths for church-3d directory
-    const ASSETS_DIR = '';
-    const GLB_URL = 'solid-rock-church.glb';
-
-    // Check if user prefers reduced motion
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    // Initialize Three.js
-    let THREE = null;
-    let scene = null;
-    let camera = null;
-    let renderer = null;
-    let mixer = null;
-    let glbLoader = null;
-    let isLoaded = false;
-    let splash = null;
-    let stage = null;
-
-    // Load THREE globally first, then initialize
-    function loadTHREE() {
-      return new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://unpkg.com/three@0.160.0/build/three.min.js';
-        script.crossOrigin = 'anonymous';
-        script.onload = () => {
-          THREE = window.THREE;
-          resolve(THREE);
-        };
-        script.onerror = reject;
-        document.head.appendChild(script);
-      });
-    }
-
-    // Initialize the Three.js scene
-    function initScene(THREE) {
-      splash = document.getElementById('splash');
-      stage = document.getElementById('stage');
-      const canvas = document.getElementById('glcanvas');
-
-      // Scene
-      scene = new THREE.Scene();
-      scene.background = new THREE.Color(0xf5f5f0);
-
-      // Camera
-      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-      camera.position.set(0, 1.6, 3.5);
-
-      // Lights
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-      scene.add(ambientLight);
-
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-      dirLight.position.set(5, 10, 7.5);
-      scene.add(dirLight);
-
-      // GLTF Loader
-      glbLoader = new THREE.GLTFLoader();
-      glbLoader.load(
-        GLB_URL,
-        (gltf) => {
-          const model = gltf.scene;
-          // Fit model to view
-          const box = new THREE.Box3().setFromObject(model);
-          const center = new THREE.Vector3();
-          box.getCenter(center);
-          model.center(center);
-          const size = new THREE.Vector3();
-          box.getSize(size);
-          const maxDim = Math.max(size.x, size.y, size.z);
-          camera.position.set(0, maxDim * 0.6, maxDim * 1.8);
-          camera.lookAt(center.x, center.y, center.z);
-          scene.add(model);
-
-          // Start animation mixer if available
-          if (!prefersReducedMotion) {
-            mixer = new THREE.AnimationMixer(model);
-            const clips = gltf.animations;
-            if (clips.length > 0) {
-              clips.forEach((clip) => {
-                mixer.clipAction(clip).play();
-              });
-            }
-          }
-
-          isLoaded = true;
-          // Hide splash and enable interaction
-          if (splash) {
-            splash.classList.add('hidden');
-          }
-          stage.classList.add('loaded');
-        },
-        (xhr) => {
-          console.log('Loading progress: ' + (xhr.loaded / xhr.total * 100) + '%');
-        },
-        (error) => {
-          console.error('Error loading GLB:', error);
-          showError();
-        }
-      );
-
-      // Renderer
-      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(window.devicePixelRatio);
-
-      // Controls
-      const controls = new THREE.OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.05;
-      controls.maxPolarAngle = Math.PI / 2.3;
-      controls.minPolarAngle = Math.PI / 3.5;
-      controls.enableZoom = true;
-
-      // Handle resize
-      window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
-
-      // Animation loop
-      function animate() {
-        requestAnimationFrame(animate);
-
-        const delta = mixer ? mixer.getDelta() : 0;
-        if (mixer) mixer.update(delta);
-
-        controls.update();
-        renderer.render(scene, camera);
-      }
-
-      // Start animation after a brief delay to avoid stack issues
-      setTimeout(animate, 100);
-    }
-
-    // Show error if GLB fails to load
-    function showError() {
-      if (splash) {
-        splash.innerHTML = `
-          <h2>Unable to load 3D model</h2>
-          <p>Concept rendering — model temporarily unavailable</p>
-          <p class="tap-instruction">Tap to return</p>
-        `;
-      }
-    }
-
-    // Tap/click to load 3D
-    function setupTapHandler() {
-      const splash = document.getElementById('splash');
-      const stage = document.getElementById('stage');
-
-      if (splash && stage) {
-        stage.addEventListener('click', () => {
-          if (splash) {
-            splash.classList.add('hidden');
-          }
-          // Enable pointer events on stage
-          stage.style.cursor = 'grab';
-        });
-
-        // Also allow tapping the splash image
-        const splashImg = splash.querySelector('img');
-        if (splashImg) {
-          splashImg.addEventListener('click', () => {
-            if (splash) {
-              splash.classList.add('hidden');
-            }
-          });
-        }
-      }
-    }
-
-    // Initialize when DOM is ready
-    function init() {
-      // Remove splash after a short delay if 3D loads quickly,
-      // or let the user tap to load
-      if (!prefersReducedMotion) {
-        loadTHREE().then(THREE => initScene(THREE)).catch(() => {
-          // If THREE fails to load, show fallback
-          if (splash) {
-            splash.innerHTML = `
-              <h2>3D viewer unavailable</h2>
-              <p>Concept rendering — interactive model loading failed</p>
-              <p class="tap-instruction">Tap to return</p>
-            `;
-          }
-        });
-      } else {
-        // If user prefers reduced motion, skip 3D initialization
-        if (splash) {
-          splash.classList.add('hidden');
-        }
-      }
-
-      setupTapHandler();
-    }
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', init);
-    } else {
-      init();
-    }
-  </script>
-
+<div id="app">
+<header>
+<div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 48 49" stroke-width="1.7"><path d="M3 43V20L20 10l24 11v22L20 36 3 43ZM20 10v26M3 20l17 6 24-5M10 40V29l5 2v7M27 27v5m6-6v8m6-9v11"/><path stroke="#a26935" d="M20 10V1m-4 4h8"/></svg></div><div><h1>Solid Rock Baptist Church</h1><div class="sub">Rocky View County &nbsp;·&nbsp; Alberta</div></div></div>
+<div class="actions"><button class="round" id="info" aria-label="About this model" title="About this model"></button><button id="walk" class="primary"></button><button class="round" id="end" aria-label="End walkthrough" title="End walkthrough" hidden></button></div>
+</header>
+<main id="stage" tabindex="0" aria-label="Interactive 3D church model. Drag to orbit, pinch or scroll to zoom. Tap a room to visit it. Arrow keys rotate the view.">
+<span class="pill model-pill">Concept rendering</span>
+<div id="caption" aria-live="polite"></div><div id="loading">Preparing the model…</div>
+</main>
+<footer>
+<div class="row">
+<div class="switch" role="group" aria-label="Model detail"><button data-mode="0">Walls</button><button data-mode="1">Floors</button><button data-mode="2" class="selected">Furnished</button></div>
+<div id="hint"></div><div id="tourStatus" hidden><span id="counter"></span><i><b id="progress"></b></i></div>
+<div class="tools" role="group" aria-label="View controls"><button id="minus" aria-label="Zoom out" title="Zoom out"></button><button id="plus" aria-label="Zoom in" title="Zoom in"></button><div class="sep"></div><button id="home" aria-label="Reset view" title="Reset view"></button></div>
+</div>
+<nav class="rail" aria-label="Room views"><button class="arrow" id="prev" aria-label="Previous rooms" hidden></button><div id="stops"></div><button class="arrow" id="next" aria-label="More rooms" hidden></button></nav>
+</footer>
+</div>
+<dialog id="about"><button id="closeInfo" class="round" aria-label="Close"></button><h2>About the model</h2><p>The exterior follows the east and north elevations on sheet A3.1. The interior follows the furnished cutaway. Its room boundaries, openings and finishes are illustrative.</p><p>The model uses an approximately 140 × 70 ft footprint. The uniform 13 ft 2 in wall height is the 15 ft 2 in eave height less the 2 ft raised floor.</p><div class="sub">Explore</div><p>Drag to orbit, scroll or pinch to zoom, and tap a room or its button to move closer. Use two fingers to pan. The reset button returns to the full building.</p><p>Walk through visits each room automatically. Pause to look around, then resume the tour.</p></dialog>
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script>
+'use strict';
+const $=s=>document.getElementById(s), icons={
+info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.6',end:'M6 6l12 12M18 6 6 18',home:'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 12l4-4 4 4v4H8z',plus:'M4 12h16M12 4v16',minus:'M4 12h16',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',
+play:'M6 4.5q0-2 2-1l12 7.3q2 1.2 0 2.4L8 20.5q-2 1-2-1z',pause:'M6 4h3v16H6zM15 4h3v16h-3z',
+orbit:'M8 17C-6 14 4 7 13 8c13 1 11 9 0 9m3-3-3 3 3 3M12 4v7',
+cube:'M12 2 2.5 7v10l9.5 5 9.5-5V7L12 2Zm0 20V12L2.5 7M12 12l9.5-5',
+entry:'M3 21h18M5 21V4h14v17M12 4v17m-3-9v2m6-2v2',church:'M12 2v7M9 5h6M3 21V12l9-4 9 4v9H3Zm7 0v-5a2 2 0 1 1 4 0v5',
+hall:'M6 13a6 3.5 0 1 0 12 0 6 3.5 0 1 0-12 0M12 17v4m-3 0h6M2 8v7h2v5m18-12v7h-2v5M9 6V4h6v2',
+cook:'M5 3v6m3-6v6m-6-6v6q0 3 3 3t3-3M5 12v9M19 21V3q-6 2-5 11h5',
+book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+office:'M3 14h18M4 14v7m16-7v7M6 4h12v7H6zM12 11v3',wash:'M3 12h18a9 7 0 0 1-18 0M9 19v2m6-2v2M8 11V6a3 3 0 0 1 6 0v1m-2 0h4'};
+const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path '+(['play','pause'].includes(n)?'fill="currentColor" ':'')+'d="'+icons[n]+'"/></svg>';
+for(const n of ['info','end','home','plus','minus','prev','next'])$(n).innerHTML=icon(n);
+$('closeInfo').innerHTML=icon('end');$('walk').innerHTML=icon('play')+'Walk through';
+$('hint').innerHTML=icon('orbit')+'Drag to orbit <small>·</small> '+(navigator.maxTouchPoints?'Pinch':'Scroll')+' to zoom';
+$('info').onclick=()=>$('about').showModal();$('closeInfo').onclick=()=>$('about').close();
+function fail(e){console.error(e);$('loading').className='failed';$('loading').textContent='The 3D view needs WebGL. Open this file in a browser with hardware acceleration enabled.'}
+function start(T){
+const stage=$('stage'),scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,900);
+const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power',preserveDrawingBuffer:false});
+renderer.setClearColor(0,0);stage.prepend(renderer.domElement);
+const V=T.Vector3,pi=Math.PI,rad=pi/180,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const H=13+2/12,W=140,D=70,th=.58;
+const hemi=new T.HemisphereLight(0xfffaf3,0xe5dfd7,1.91);scene.add(hemi);
+const key=new T.DirectionalLight(0xfff5e7,1.5);key.target.position.set(70,0,35);key.position.set(12,148,76);scene.add(key,key.target);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false;
+key.castShadow=true;key.shadow.mapSize.set(1536,1536);
+Object.assign(key.shadow.camera,{left:-81,right:81,top:80,bottom:-80,near:45,far:275});
+key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00014;key.shadow.normalBias=.055;
+const fill=new T.DirectionalLight(0xeaf4ff,.86);fill.position.set(55,36,-44);scene.add(fill);
+const shell=new T.Group(),finish=new T.Group(),furn=new T.Group(),base=new T.Group();
+scene.add(shell,finish,furn,base);
+const batches=new Map(),cube=new T.BoxGeometry(),rounds={},col=new T.Color(),pos=new V(),nor=new V(),sc=new V(),q=new T.Quaternion(),eu=new T.Euler(),mat=new T.Matrix4(),norm=new T.Matrix3();
+let group=shell,alpha=1;
+function shape(g,x,y,z,w,h,d,c,ry=0,rx=0,rz=0){
+ const k=group.id+'-'+alpha;
+ if(!batches.has(k))batches.set(k,{p:[],n:[],c:[],i:[],group,alpha});
+ const b=batches.get(k),start=b.p.length/3;
+ col.set(c);q.setFromEuler(eu.set(rx,ry,rz,'YXZ'));mat.compose(pos.set(x,y,z),q,sc.set(w,h,d));norm.getNormalMatrix(mat);
+ const a=g.attributes;
+ for(let i=0;i<a.position.count;i++){
+ pos.fromBufferAttribute(a.position,i).applyMatrix4(mat);nor.fromBufferAttribute(a.normal,i).applyMatrix3(norm);
+ b.p.push(pos.x,pos.y,pos.z);b.n.push(nor.x,nor.y,nor.z);
+ const ao=pos.y<0?1:Math.min(1,.88+pos.y*(group===shell?.009:.055));
+ b.c.push(col.r*ao,col.g*ao,col.b*ao);
+ }
+ for(let i=0;i<g.index.count;i++)b.i.push(g.index.array[i]+start);
+}
+function box(...args){shape(cube,...args)}
+function cyl(x,y,z,r,h,c,n=12,rt=1){
+ const k=n+':'+rt;
+ const g=rounds[k]||(rounds[k]=new T.CylinderGeometry(rt,1,1,n));
+ shape(g,x,y,z,r,h,r,c);
+}
+function bake(){
+ for(const b of batches.values()){
+ const g=new T.BufferGeometry();
+ for(const [attr,arr] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(attr,new T.Float32BufferAttribute(arr,3));
+ g.setIndex(b.i);g.computeBoundingSphere();
+ const m=new T.MeshLambertMaterial({vertexColors:true,transparent:b.alpha<1,opacity:b.alpha,depthWrite:b.alpha===1});
+ const mesh=new T.Mesh(g,m);mesh.receiveShadow=true;mesh.castShadow=b.alpha===1;b.group.add(mesh);
+ }batches.clear();
+}
+const plaster=0xf1e9de,cap=0x625e56,iron=0x383c39,clad=0xf7f6f1,oak=0xc18d5b,wood=0xdcb07c,dark=0x805334,stone=0xbdb4a5,porcelain=0xfffaf2;
+const slab=(x,z,X,Z,top,c,t=.12)=>box((X+x)/2,top-t/2,(Z+z)/2,X-x,t,Z-z,c);
+let seed=2631;function rand(){seed=(seed*16807)%2147483647;return seed/2147483647}
+function sheet(parent,x,z,w,d,y,res=6){
+ const cn=document.createElement('canvas');cn.width=Math.round(w*res);cn.height=Math.round(d*res);
+ const ctx=cn.getContext('2d');ctx.scale(res,res);ctx.translate(-x,-z);
+ const tex=new T.CanvasTexture(cn);tex.colorSpace=T.SRGBColorSpace;
+ const plane=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));
+ plane.rotation.x=-pi/2;plane.position.set(x+w/2,y,z+d/2);plane.renderOrder=1;parent.add(plane);
+ return (X,Z,A,B,blur,op,dx=0,dz=0)=>{
+ ctx.fillStyle='rgba(50,32,18,'+op+')';ctx.shadowColor='rgba(50,32,18,.97)';ctx.shadowBlur=blur*res;ctx.shadowOffsetX=(dx+260)*res;ctx.shadowOffsetY=dz*res;
+ ctx.fillRect(X-260,Z,A-X,B-Z);
+ };
+}
+const ground=sheet(shell,-30,-30,205,144,-2.08,4),shade=sheet(shell,0,0,W,D,.033),items=sheet(furn,0,0,W,D,.048);
+for(const [x,z,X,Z] of [[0,0,W,D],[51,69,81,80],[81,70,106,76],[123,70,129,78]]){
+ ground(x,z,X,Z,10,.28,3,-2);ground(x,z,X,Z,3,.34,.7,-.6);ground(x,z,X,Z,1,.3);
+}
+box(70,-1.06,35,140,1.95,70,stone);group=base;slab(0,0,W,D,0,0xf3f1eb);group=shell;
+function wall(axis,f,lo,hi,holes=[],side=0){
+ const hor=axis==='x',t=side?.84:th;
+ function bar(a,b,y,Y,c=plaster,offset=0,depth=t,rot=0){
+ if(b-a<.001||Y-y<.001)return;
+ const m=(a+b)/2;
+ box(hor?m:f+offset,(y+Y)/2,hor?f+offset:m,hor?b-a:depth,Y-y,hor?depth:b-a,c,rot);
+ }
+ function solid(a,b,y,Y){
+ bar(a,b,y,Y,side?clad:plaster);
+ if(!side)return;
+ const outside=side*(t/2+.04);
+ bar(a,b,y,Math.min(Y,3),0x484946,outside,.09);
+ if(y<=3&&Y>3)bar(a,b,2.95,3.06,iron,outside,.18);
+ for(let u=Math.ceil(a+.1);u<b-.06;u+=1){
+ bar(u-.03,u+.03,Math.max(y,3),Y,0xd2d2cd,side*(t/2+.03),.05);
+ bar(u-.05,u+.05,y,Math.min(Y,3),iron,side*(t/2+.11),.05);
+ }}
+ const shadow=(a,b)=>{if(b>a){const r=t*.42;for(const [blur,o] of [[3.6,.68],[1.34,.54]])hor?shade(a,f-r,b,f+r,blur,o,.15,-.08):shade(f-r,a,f+r,b,blur,o,.15,-.08)}};
+ let end=lo;
+ for(const [m,width,kind] of holes){
+ const a=m-width/2,b=m+width/2,isWin=kind==='window',sill=isWin?3:0,top=kind==='window'?7:7.5;
+ solid(end,a,0,H);shadow(end,isWin?b:a);
+ if(isWin)solid(a,b,0,sill);solid(a,b,top,H);
+ const trim=side?iron:dark;
+ bar(a,a+.13,sill,top,trim,0,t+.1);bar(b-.13,b,sill,top,trim,0,t+.1);bar(a,b,top-.14,top,trim,0,t+.12);
+ end=b;
+ }
+ solid(end,hi,0,H);shadow(end,hi);
+}
+const stops=[
+{id:'sanctuary',name:'Sanctuary',icon:'church',cam:{pos:[70,18,12],tgt:[70,6.5,35]}},
+{id:'fellowship',name:'Fellowship hall',icon:'hall',cam:{pos:[70,18,60],tgt:[70,6.5,70]}},
+{id:'kitchen',name:'Kitchen',icon:'cook',cam:{pos:[100,18,70],tgt:[90,6.5,73]}},
+{id:'lobby',name:'Lobby',icon:'entry',cam:{pos:[20,18,35],tgt:[25,6.5,35]}},
+{id:'classroom',name:'Classroom',icon:'book',cam:{pos:[70,18,15],tgt:[70,6.5,10]}},
+{id:'office',name:'Office',icon:'office',cam:{pos:[125,18,35],tgt:[120,6.5,35]}}
+];
+const stopsEl=$('stops');
+const STOP_TEMPLATE=(s,i)=>`<button data-stop="${s.id}" aria-label="${s.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[s.icon]}"/></svg>${s.name}</button>`;
+stops.forEach((s,i)=>stopsEl.insertAdjacentHTML('beforeend',STOP_TEMPLATE(s,i)));
+const stopBtns=stopsEl.querySelectorAll('button[data-stop]');
+const prevBtn=$('prev'),nextBtn=$('next');
+function updateArrows(){
+ const first=stopsEl.scrollLeft<=4;
+ const last=stopsEl.scrollLeft+stopsEl.clientWidth>=stopsEl.scrollWidth-4;
+ prevBtn.hidden=first;nextBtn.hidden=last;
+}
+stopsEl.addEventListener('scroll',updateArrows);
+prevBtn.onclick=()=>stopsEl.scrollBy({left:-stopsEl.clientWidth*0.9,behavior:'smooth'});
+nextBtn.onclick=()=>stopsEl.scrollBy({left:stopsEl.clientWidth*0.9,behavior:'smooth'});
+let currentMode=2,currentStop=null,tourIndex=0,tourTimer=null,tourPaused=false,animating=false;
+const modeBtns=$$('button[data-mode]');
+function setMode(m){
+ currentMode=m;
+ modeBtns.forEach(b=>b.classList.toggle('selected',+b.dataset.mode===m));
+ [shell,finish,furn].forEach((g,i)=>g.visible=i<=m);
+ renderer.shadowMap.needsUpdate=true;
+}
+modeBtns.forEach(b=>b.onclick=()=>setMode(+b.dataset.mode));
+function goToStop(idx,animate=true){
+ if(idx<0||idx>=stops.length||animating)return;
+ animating=true;
+ const s=stops[idx];
+ currentStop=idx;
+ stopBtns.forEach((b,i)=>b.classList.toggle('selected',i===idx));
+ const camPos=new V(...s.cam.pos),camTgt=new V(...s.cam.tgt);
+ const startPos=cam.position.clone(),startTgt=controls.target.clone();
+ const dur=animate?900:0,start=performance.now();
+ function step(now){
+ const t=dur?Math.min(1,(now-start)/dur):1;
+ const e=1-Math.pow(1-t,3);
+ cam.position.lerpVectors(startPos,camPos,e);
+ controls.target.lerpVectors(startTgt,camTgt,e);
+ if(t<1)requestAnimationFrame(step);
+ else{animating=false;updateArrows();}
+ }
+ requestAnimationFrame(step);
+}
+stopBtns.forEach((b,i)=>b.onclick=()=>goToStop(i));
+$('home').onclick=()=>{currentStop=null;stopBtns.forEach(b=>b.classList.remove('selected'));goToStop(0,false);};
+let tourRunning=false;
+function tourNext(){
+ if(tourIndex>=stops.length){tourIndex=0;tourRunning=false;$('walk').innerHTML=icon('play')+'Walk through';$('end').hidden=true;$('tourStatus').hidden=true;return;}
+ goToStop(tourIndex);
+ $('counter').textContent=`${tourIndex+1}/${stops.length}`;
+ $('progress').style.width=`${(tourIndex+1)/stops.length*100}%`;
+ tourIndex++;
+ tourTimer=setTimeout(tourNext,8000);
+}
+$('walk').onclick=()=>{
+ if(tourRunning){
+ tourPaused=!tourPaused;
+ if(tourPaused){clearTimeout(tourTimer);$('walk').innerHTML=icon('play')+'Resume';}
+ else{$('walk').innerHTML=icon('pause')+'Pause';tourTimer=setTimeout(tourNext,8000);}
+ }else{
+ tourRunning=true;tourIndex=0;tourPaused=false;
+ $('walk').innerHTML=icon('pause')+'Pause';$('end').hidden=false;$('tourStatus').hidden=false;
+ tourNext();
+ }
+};
+$('end').onclick=()=>{tourRunning=false;clearTimeout(tourTimer);tourIndex=0;currentStop=null;stopBtns.forEach(b=>b.classList.remove('selected'));goToStop(0);$('walk').innerHTML=icon('play')+'Walk through';$('end').hidden=true;$('tourStatus').hidden=true;};
+document.addEventListener('keydown',e=>{
+ if(e.key==='ArrowRight'){if(currentStop===null)goToStop(0);else if(currentStop<stops.length-1)goToStop(currentStop+1);}
+ else if(e.key==='ArrowLeft'){if(currentStop!==null&&currentStop>0)goToStop(currentStop-1);}
+ else if(e.key==='Escape'){$('end').onclick();}
+});
+let lastCaption='';
+function updateCaption(){
+ let txt='';
+ if(currentStop!==null)txt=stops[currentStop].name+' — concept rendering';
+ if(txt!==lastCaption){
+ const cap=$('caption');
+ cap.textContent=txt;
+ cap.classList.toggle('show',!!txt);
+ lastCaption=txt;
+ }
+}
+const controls=new T.OrbitControls(cam,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=.05;
+controls.maxPolarAngle=Math.PI/2.3;controls.minPolarAngle=Math.PI/3.5;
+controls.enableZoom=true;controls.enablePan=true;
+function onResize(){
+ const w=stage.clientWidth,h=stage.clientHeight;
+ cam.left=-w/2;cam.right=w/2;cam.top=h/2;cam.bottom=-h/2;
+ cam.updateProjectionMatrix();
+ renderer.setSize(w,h);
+}
+window.addEventListener('resize',onResize);
+function animate(){
+ requestAnimationFrame(animate);
+ controls.update();
+ renderer.render(scene,cam);
+ updateCaption();
+}
+const loader=new T.GLTFLoader();
+loader.load('solid-rock-church.glb',gltf=>{
+ const model=gltf.scene;
+ scene.add(model);
+ $('loading').remove();
+ onResize();
+ animate();
+},xhr=>{
+ const pct=Math.round(xhr.loaded/xhr.total*100);
+ $('loading').textContent=`Loading model… ${pct}%`;
+},fail);
+</script>
 </body>
 </html>
